@@ -1,0 +1,305 @@
+//! Windows 资源管理器右键菜单集成。
+//!
+//! Windows 11 的新版右键菜单只接受带包标识（MSIX）的应用扩展，未打包的桌面程序
+//! 注册的动词会出现在「显示更多选项」（Shift + 右键）里——这是系统限制，不是
+//! CloudLens 的取舍。这里把菜单注册到 HKCU，无需管理员权限，安装 / 卸载即时生效。
+
+use anyhow::{Context, Result};
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, Mutex};
+
+use crate::config;
+
+pub const VERB_UPLOAD: &str = "CloudLens.Upload";
+pub const VERB_OPEN: &str = "CloudLens.Open";
+
+/// 支持「用 CloudLens 打开并编辑」的扩展名。
+pub const OFFICE_EXTENSIONS: &[&str] = &[
+    "docx", "docm", "xlsx", "xlsm", "pptx", "pptm",
+];
+
+#[derive(Debug, Clone, Serialize)]
+pub struct MenuStatus {
+    pub installed: bool,
+    pub open_installed: bool,
+    pub app_running: bool,
+    pub engine_exe: String,
+    pub app_exe: String,
+    pub win11_note: String,
+}
+
+pub fn engine_exe() -> PathBuf {
+    std::env::current_exe().unwrap_or_else(|_| PathBuf::from("cloudlens-engine.exe"))
+}
+
+pub fn app_exe() -> PathBuf {
+    engine_exe().with_file_name("cloudlens.exe")
+}
+
+fn command_line(exe: &Path, args: &str) -> String {
+    format!("\"{}\" {args}", exe.to_string_lossy())
+}
+
+fn set_verb(root: &str, verb: &str, label: &str, command: &str, icon: &Path, multi: &str) -> Result<()> {
+    let path = format!(r"Software\Classes\{root}\shell\{verb}");
+    let hkcu = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
+    let (key, _) = hkcu
+        .create_subkey(&path)
+        .with_context(|| format!("写入注册表 {path} 失败"))?;
+    key.set_value("", &label.to_string())?;
+    key.set_value("Icon", &format!("{},0", icon.to_string_lossy()))?;
+    key.set_value("MultiSelectModel", &multi.to_string())?;
+    key.set_value("Position", &"top".to_string())?;
+    let (cmd, _) = key.create_subkey("command")?;
+    cmd.set_value("", &command.to_string())?;
+    Ok(())
+}
+
+fn delete_verb(root: &str, verb: &str) -> Result<()> {
+    let path = format!(r"Software\Classes\{root}\shell\{verb}");
+    let hkcu = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
+    match hkcu.delete_subkey_all(&path) {
+        Ok(()) => Ok(()),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(err).with_context(|| format!("删除注册表 {path} 失败")),
+    }
+}
+
+pub fn install_menu() -> Result<MenuStatus> {
+    let engine = engine_exe();
+    let app = app_exe();
+    let icon = if app.exists() { app.clone() } else { engine.clone() };
+    let upload = command_line(&engine, "--shell-upload \"%1\"");
+    let upload_background = command_line(&engine, "--shell-upload \"%V\"");
+    let open = command_line(&engine, "--shell-open \"%1\"");
+
+    // 所有文件 / 文件夹 / 驱动器 / 文件夹空白处：上传到云盘
+    for root in ["*", "Directory", "Drive"] {
+        set_verb(root, VERB_UPLOAD, "上传到 CloudLens 云盘", &upload, &icon, "Document")?;
+    }
+    set_verb(
+        "Directory\\Background",
+        VERB_UPLOAD,
+        "上传此文件夹到 CloudLens 云盘",
+        &upload_background,
+        &icon,
+        "Single",
+    )?;
+
+    // Office 文档：用 CloudLens 打开并编辑
+    for ext in OFFICE_EXTENSIONS {
+        set_verb(
+            &format!("SystemFileAssociations\\.{ext}"),
+            VERB_OPEN,
+            "用 CloudLens 打开并编辑",
+            &open,
+            &icon,
+            "Single",
+        )?;
+    }
+    Ok(status())
+}
+
+pub fn uninstall_menu() -> Result<MenuStatus> {
+    for root in ["*", "Directory", "Directory\\Background", "Drive"] {
+        delete_verb(root, VERB_UPLOAD)?;
+    }
+    for ext in OFFICE_EXTENSIONS {
+        delete_verb(&format!("SystemFileAssociations\\.{ext}"), VERB_OPEN)?;
+    }
+    Ok(status())
+}
+
+pub fn status() -> MenuStatus {
+    let hkcu = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
+    let upload_key = format!(r"Software\Classes\*\shell\{VERB_UPLOAD}");
+    let open_key = format!(r"Software\Classes\SystemFileAssociations\.docx\shell\{VERB_OPEN}");
+    let installed = hkcu.open_subkey(&upload_key).is_ok();
+    let open_installed = hkcu.open_subkey(&open_key).is_ok();
+    MenuStatus {
+        installed,
+        open_installed,
+        app_running: is_app_running(),
+        engine_exe: engine_exe().to_string_lossy().to_string(),
+        app_exe: app_exe().to_string_lossy().to_string(),
+        win11_note: "Windows 11 会把桌面程序的右键菜单放在「显示更多选项」里（Shift + 右键可直接展开）"
+            .to_string(),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 待处理队列：应用没运行时，右键命令先把请求记下来，等应用启动后处理
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct PendingQueue {
+    #[serde(default)]
+    pub opens: Vec<String>,
+    #[serde(default)]
+    pub uploads: Vec<String>,
+}
+
+fn queue_path() -> PathBuf {
+    config::app_data_dir().join("shell-queue.json")
+}
+
+fn load_queue() -> PendingQueue {
+    std::fs::read_to_string(queue_path())
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+fn save_queue(queue: &PendingQueue) {
+    if let Ok(text) = serde_json::to_string_pretty(queue) {
+        let _ = std::fs::write(queue_path(), text);
+    }
+}
+
+static QUEUE: LazyLock<Mutex<PendingQueue>> = LazyLock::new(|| Mutex::new(load_queue()));
+
+pub fn pending() -> PendingQueue {
+    match QUEUE.lock() {
+        Ok(queue) => queue.clone(),
+        Err(_) => PendingQueue::default(),
+    }
+}
+
+pub fn push_open(path: &str) {
+    let mut queue = QUEUE.lock().unwrap();
+    if !queue.opens.iter().any(|p| p.eq_ignore_ascii_case(path)) {
+        queue.opens.push(path.to_string());
+    }
+    save_queue(&queue);
+}
+
+pub fn push_upload(path: &str) {
+    let mut queue = QUEUE.lock().unwrap();
+    if !queue.uploads.iter().any(|p| p.eq_ignore_ascii_case(path)) {
+        queue.uploads.push(path.to_string());
+    }
+    save_queue(&queue);
+}
+
+pub fn ack(opens: &[String], uploads: &[String]) {
+    let mut queue = QUEUE.lock().unwrap();
+    queue
+        .opens
+        .retain(|item| !opens.iter().any(|done| done.eq_ignore_ascii_case(item)));
+    queue
+        .uploads
+        .retain(|item| !uploads.iter().any(|done| done.eq_ignore_ascii_case(item)));
+    save_queue(&queue);
+}
+
+// ---------------------------------------------------------------------------
+// 命令行入口（右键菜单直接调用 cloudlens-engine.exe --shell-*）
+// ---------------------------------------------------------------------------
+
+fn engine_port() -> Option<u16> {
+    let text = std::fs::read_to_string(config::port_path()).ok()?;
+    text.trim().parse::<u16>().ok()
+}
+
+fn post_to_engine(endpoint: &str, path: &str) -> bool {
+    let Some(port) = engine_port() else {
+        return false;
+    };
+    let url = format!("http://127.0.0.1:{port}{endpoint}");
+    let client = match reqwest::blocking::Client::builder()
+        .timeout(std::time::Duration::from_secs(4))
+        .build()
+    {
+        Ok(client) => client,
+        Err(_) => return false,
+    };
+    match client.post(url).json(&serde_json::json!({ "path": path })).send() {
+        Ok(resp) => resp.status().is_success(),
+        Err(_) => false,
+    }
+}
+
+fn launch_app() {
+    let app = app_exe();
+    if !app.exists() {
+        return;
+    }
+    let mut command = std::process::Command::new(app);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+        command.creation_flags(0x0000_0008 | 0x0000_0200);
+    }
+    let _ = command.spawn();
+}
+
+pub fn cli_open(path: &str) -> Result<()> {
+    if post_to_engine("/api/shell/open", path) {
+        return Ok(());
+    }
+    push_open(path);
+    launch_app();
+    Ok(())
+}
+
+pub fn cli_upload(path: &str) -> Result<()> {
+    if post_to_engine("/api/shell/upload", path) {
+        return Ok(());
+    }
+    push_upload(path);
+    launch_app();
+    Ok(())
+}
+
+pub fn cli_install_menu() -> Result<()> {
+    install_menu()?;
+    Ok(())
+}
+
+pub fn cli_uninstall_menu() -> Result<()> {
+    uninstall_menu()?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// 窗口聚焦
+// ---------------------------------------------------------------------------
+
+#[cfg(windows)]
+#[link(name = "user32")]
+unsafe extern "system" {
+    fn FindWindowW(class: *const u16, title: *const u16) -> isize;
+    fn ShowWindow(hwnd: isize, cmd: i32) -> i32;
+    fn SetForegroundWindow(hwnd: isize) -> i32;
+    fn IsIconic(hwnd: isize) -> i32;
+}
+
+#[cfg(windows)]
+pub fn is_app_running() -> bool {
+    let class: Vec<u16> = "FLUTTER_RUNNER_WIN32_WINDOW\0".encode_utf16().collect();
+    unsafe { FindWindowW(class.as_ptr(), std::ptr::null()) != 0 }
+}
+
+#[cfg(not(windows))]
+pub fn is_app_running() -> bool {
+    false
+}
+
+#[cfg(windows)]
+pub fn focus_app_window() {
+    let class: Vec<u16> = "FLUTTER_RUNNER_WIN32_WINDOW\0".encode_utf16().collect();
+    unsafe {
+        let hwnd = FindWindowW(class.as_ptr(), std::ptr::null());
+        if hwnd != 0 {
+            if IsIconic(hwnd) != 0 {
+                ShowWindow(hwnd, 9); // SW_RESTORE
+            }
+            SetForegroundWindow(hwnd);
+        }
+    }
+}
+
+#[cfg(not(windows))]
+pub fn focus_app_window() {}

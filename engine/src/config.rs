@@ -34,6 +34,7 @@ pub struct Settings {
     pub refresh_interval_secs: u64,
     pub mount: MountSettings,
     pub ui: UiSettings,
+    pub sync: SyncSettings,
     pub proxy: String,
 }
 
@@ -47,6 +48,7 @@ impl Default for Settings {
             refresh_interval_secs: 300,
             mount: MountSettings::default(),
             ui: UiSettings::default(),
+            sync: SyncSettings::default(),
             proxy: String::new(),
         }
     }
@@ -99,12 +101,81 @@ pub struct Account {
     pub added_at: i64,
 }
 
+/// 本地 → 云端的自动同步设置。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SyncSettings {
+    pub enabled: bool,
+    /// 要同步的本地目录。
+    pub local_dir: String,
+    /// 云端目标文件夹名称（不存在会自动创建）。
+    pub remote_folder: String,
+    /// 扫描间隔（秒）。
+    pub interval_secs: u64,
+}
+
+impl Default for SyncSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            local_dir: default_sync_dir().to_string_lossy().to_string(),
+            remote_folder: "CloudLens 同步".into(),
+            interval_secs: 60,
+        }
+    }
+}
+
 pub fn app_data_dir() -> PathBuf {
+    if let Ok(dir) = std::env::var("CLOUDLENS_DATA_DIR") {
+        if !dir.trim().is_empty() {
+            let path = PathBuf::from(dir);
+            let _ = fs::create_dir_all(&path);
+            return path;
+        }
+    }
     let dir = dirs::data_dir()
         .unwrap_or_else(|| PathBuf::from("."))
         .join("CloudLens");
     let _ = fs::create_dir_all(&dir);
     dir
+}
+
+/// 用户可见的工作区目录（默认同步目录），例如 `C:\Users\你\CloudLens`。
+pub fn workspace_dir() -> PathBuf {
+    if let Ok(dir) = std::env::var("CLOUDLENS_WORKSPACE_DIR") {
+        if !dir.trim().is_empty() {
+            let path = PathBuf::from(dir);
+            let _ = fs::create_dir_all(&path);
+            return path;
+        }
+    }
+    let dir = dirs::home_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("CloudLens");
+    let _ = fs::create_dir_all(&dir);
+    dir
+}
+
+/// 新建文档默认落盘位置：`<工作区>\文档`。
+pub fn documents_dir() -> PathBuf {
+    let dir = workspace_dir().join("文档");
+    let _ = fs::create_dir_all(&dir);
+    dir
+}
+
+fn default_sync_dir() -> PathBuf {
+    workspace_dir()
+}
+
+/// 云端文档的本地缓存目录。
+pub fn office_cache_dir() -> PathBuf {
+    let dir = app_data_dir().join("office");
+    let _ = fs::create_dir_all(&dir);
+    dir
+}
+
+pub fn sync_state_path() -> PathBuf {
+    app_data_dir().join("sync-state.json")
 }
 
 pub fn settings_path() -> PathBuf {

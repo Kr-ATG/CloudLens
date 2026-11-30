@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -19,7 +20,12 @@ class _SettingsPageState extends State<SettingsPage> {
   late String _theme;
   late int _refresh;
   late String _driveLetter;
+  late bool _syncEnabled;
+  late String _syncDir;
+  late int _syncInterval;
+  late final TextEditingController _syncRemote;
   bool _busy = false;
+  bool _menuBusy = false;
 
   @override
   void initState() {
@@ -28,6 +34,20 @@ class _SettingsPageState extends State<SettingsPage> {
     _theme = s.ui.theme;
     _refresh = s.refreshIntervalSecs;
     _driveLetter = s.mount.driveLetter;
+    _syncEnabled = s.sync.enabled;
+    _syncDir = s.sync.localDir;
+    _syncInterval = s.sync.intervalSecs;
+    _syncRemote = TextEditingController(text: s.sync.remoteFolder);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<AppState>().refreshSyncStatus();
+      context.read<AppState>().refreshShellStatus();
+    });
+  }
+
+  @override
+  void dispose() {
+    _syncRemote.dispose();
+    super.dispose();
   }
 
   Future<void> _importClient() async {
@@ -50,7 +70,12 @@ class _SettingsPageState extends State<SettingsPage> {
       state.settings.ui.theme = _theme;
       state.settings.refreshIntervalSecs = _refresh;
       state.settings.mount.driveLetter = _driveLetter;
+      state.settings.sync.enabled = _syncEnabled;
+      state.settings.sync.localDir = _syncDir;
+      state.settings.sync.remoteFolder = _syncRemote.text.trim().isEmpty ? 'CloudLens 同步' : _syncRemote.text.trim();
+      state.settings.sync.intervalSecs = _syncInterval;
       await state.saveSettings(state.settings);
+      await state.refreshSyncStatus();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('设置已保存')));
       }
@@ -59,6 +84,29 @@ class _SettingsPageState extends State<SettingsPage> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('保存失败：$e')));
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _pickSyncDir() async {
+    final dir = await FilePicker.getDirectoryPath(dialogTitle: '选择要自动同步的文件夹');
+    if (dir == null) return;
+    setState(() => _syncDir = dir);
+  }
+
+  Future<void> _toggleMenu(bool install) async {
+    final state = context.read<AppState>();
+    setState(() => _menuBusy = true);
+    try {
+      final status = await state.setShellMenu(install);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(status.installed || status.openInstalled ? '右键菜单已安装' : '右键菜单已移除'),
+      ));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('操作失败：$e')));
+    } finally {
+      if (mounted) setState(() => _menuBusy = false);
     }
   }
 
@@ -90,8 +138,11 @@ class _SettingsPageState extends State<SettingsPage> {
               Expanded(
                 child: Column(
                   children: [
-                    _oauthCard(context, state),                    const SizedBox(height: 16),
+                    _oauthCard(context, state),
+                    const SizedBox(height: 16),
                     _accountsCard(context, state),
+                    const SizedBox(height: 16),
+                    _syncCard(context, state),
                   ],
                 ),
               ),
@@ -100,6 +151,8 @@ class _SettingsPageState extends State<SettingsPage> {
                 child: Column(
                   children: [
                     _generalCard(context),
+                    const SizedBox(height: 16),
+                    _menuCard(context, state),
                     const SizedBox(height: 16),
                     _aboutCard(context, state),
                   ],
@@ -288,6 +341,205 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
+  Widget _syncCard(BuildContext context, AppState state) {
+    final status = state.syncStatus;
+    return PanelCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SectionHeader(title: '自动同步到云盘', subtitle: '本地文件夹里的新增与修改会自动上传到 Google Drive'),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              const Expanded(child: Text('启用自动同步', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600))),
+              Switch(value: _syncEnabled, onChanged: (v) => setState(() => _syncEnabled = v)),
+            ],
+          ),
+          const SizedBox(height: 6),
+          _label(context, '本地文件夹'),
+          Row(
+            children: [
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.surfaceContainerHighest.withOpacity(0.35),
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(color: Theme.of(context).colorScheme.outline.withOpacity(0.6)),
+                  ),
+                  child: Text(_syncDir, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5)),
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton(onPressed: _pickSyncDir, child: const Text('选择')),
+              IconButton(
+                tooltip: '打开文件夹',
+                onPressed: _syncDir.isEmpty ? null : () => Process.start('explorer.exe', [_syncDir]),
+                icon: const Icon(Icons.folder_open_outlined, size: 17),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          _label(context, '云端文件夹名称'),
+          TextField(
+            controller: _syncRemote,
+            decoration: const InputDecoration(hintText: '例如：CloudLens 同步', isDense: true),
+          ),
+          const SizedBox(height: 14),
+          _label(context, '扫描间隔'),
+          DropdownButtonFormField<int>(
+            initialValue: _syncInterval,
+            items: const [
+              DropdownMenuItem(value: 30, child: Text('30 秒')),
+              DropdownMenuItem(value: 60, child: Text('1 分钟')),
+              DropdownMenuItem(value: 300, child: Text('5 分钟')),
+              DropdownMenuItem(value: 900, child: Text('15 分钟')),
+            ],
+            onChanged: (v) => setState(() => _syncInterval = v ?? 60),
+          ),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton.icon(
+                onPressed: status?.busy == true || _busy
+                    ? null
+                    : () async {
+                        // 先保存开关与路径，否则引擎里的同步配置还是旧的。
+                        await _save();
+                        if (!mounted) return;
+                        try {
+                          await state.runSync();
+                          if (!mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('同步完成')));
+                        } catch (e) {
+                          if (!mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('同步失败：$e')));
+                        }
+                      },
+                icon: const Icon(Icons.sync_rounded, size: 16),
+                label: Text(status?.busy == true ? '同步中…' : '立即同步'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  await state.resetSyncHistory();
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已清空同步记录，下次会重新上传全部文件')));
+                },
+                icon: const Icon(Icons.restart_alt, size: 16),
+                label: const Text('重置记录'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            status == null
+                ? '同步状态未知（请先登录 Google 账号）'
+                : (status.lastError != null
+                    ? '上次同步：${status.uploaded} 个上传，${status.failed} 个失败 · ${status.lastError}'
+                    : '上次同步：扫描 ${status.scanned} 个文件，上传 ${status.uploaded} 个，跳过 ${status.skipped} 个'),
+            style: TextStyle(fontSize: 11.5, height: 1.5, color: status?.lastError != null ? kDanger : Theme.of(context).colorScheme.onSurface.withOpacity(0.45)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _menuCard(BuildContext context, AppState state) {
+    final menu = state.menuStatus;
+    final installed = menu?.installed ?? false;
+    return PanelCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SectionHeader(title: '资源管理器右键菜单', subtitle: '在 Windows 里右键文件 / 文件夹，直接上传或用 CloudLens 打开'),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: installed ? kSuccess : Theme.of(context).colorScheme.outline,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                installed ? '已安装到当前用户（无需管理员权限）' : '未安装',
+                style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurface.withOpacity(0.6)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surfaceContainerHighest.withOpacity(0.35),
+              borderRadius: BorderRadius.circular(9),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _menuPreview(context, Icons.cloud_upload_outlined, '上传到 CloudLens 云盘', '所有文件、文件夹、文件夹空白处'),
+                const SizedBox(height: 8),
+                _menuPreview(context, Icons.description_outlined, '用 CloudLens 打开并编辑', '.docx / .xlsx / .pptx'),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            menu?.win11Note ?? 'Windows 11 会把桌面程序的右键菜单放在「显示更多选项」里（Shift + 右键可直接展开）。',
+            style: TextStyle(fontSize: 11.5, height: 1.55, color: Theme.of(context).colorScheme.onSurface.withOpacity(0.45)),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              FilledButton.icon(
+                onPressed: _menuBusy ? null : () => _toggleMenu(true),
+                icon: const Icon(Icons.add_link, size: 16),
+                label: const Text('安装右键菜单'),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: _menuBusy ? null : () => _toggleMenu(false),
+                icon: const Icon(Icons.link_off, size: 16),
+                label: const Text('卸载'),
+              ),
+            ],
+          ),
+          if (menu != null) ...[
+            const SizedBox(height: 10),
+            SelectableText(
+              '程序：${menu.engineExe}',
+              style: TextStyle(fontSize: 10.5, color: Theme.of(context).colorScheme.onSurface.withOpacity(0.35)),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _menuPreview(BuildContext context, IconData icon, String title, String subtitle) {
+    return Row(
+      children: [
+        Icon(icon, size: 16, color: kAccent),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: const TextStyle(fontSize: 12)),
+              Text(subtitle, style: TextStyle(fontSize: 10.5, color: Theme.of(context).colorScheme.onSurface.withOpacity(0.4))),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _aboutCard(BuildContext context, AppState state) {
     final dataDir = '${Platform.environment['APPDATA']}\\CloudLens';
     return PanelCard(
@@ -296,7 +548,7 @@ class _SettingsPageState extends State<SettingsPage> {
         children: [
           const SectionHeader(title: '关于 CloudLens'),
           const SizedBox(height: 16),
-          _row(context, '版本', '0.1.0'),
+          _row(context, '版本', '1.1.0'),
           _row(context, 'Rust 引擎', '本地 127.0.0.1'),
           _row(context, 'WinFsp', state.winfspInstalled ? '已安装' : '未安装'),
           _row(context, '当前账号', state.currentAccount?.email ?? '未登录'),

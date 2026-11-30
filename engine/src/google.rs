@@ -550,6 +550,76 @@ impl DriveClient {
         }
         serde_json::from_str(&text).with_context(|| format!("解析上传结果失败: {text}"))
     }
+
+    /// 覆盖已有文件的二进制内容，保留文件 ID（自动同步、文档保存都用它）。
+    pub fn upload_replace<F>(&self, file_id: &str, src: &Path, mut progress: F) -> Result<DriveEntry>
+    where
+        F: FnMut(u64, u64) + Send + 'static,
+    {
+        let size = std::fs::metadata(src)?.len();
+        if self.demo {
+            progress(size, size);
+            let name = src
+                .file_name()
+                .map(|s| s.to_string_lossy().to_string())
+                .unwrap_or_else(|| "文件".into());
+            return Ok(demo_entry(file_id, &name, "application/octet-stream", size));
+        }
+        let mime = mime_guess::from_path(src)
+            .first_or_octet_stream()
+            .to_string();
+        let token = self.ensure_token()?;
+        let init = self
+            .http()?
+            .post(format!(
+                "{UPLOAD_API}/{}?uploadType=resumable&fields=id,name,mimeType,size,modifiedTime,webViewLink,iconLink",
+                urlencoding::encode(file_id)
+            ))
+            .header("Authorization", format!("Bearer {token}"))
+            .header("X-Upload-Content-Type", &mime)
+            .header("X-Upload-Content-Length", size.to_string())
+            .header("Content-Length", "0")
+            .body(Vec::new())
+            .send()
+            .context("初始化覆盖上传失败")?;
+        let status = init.status();
+        if !status.is_success() {
+            let text = init.text().unwrap_or_default();
+            bail!("初始化覆盖上传失败（{status}）：{text}");
+        }
+        let location = init
+            .headers()
+            .get("Location")
+            .and_then(|v| v.to_str().ok())
+            .ok_or_else(|| anyhow!("Google 没有返回上传地址"))?
+            .to_string();
+        let file = File::open(src)?;
+        let reader = ProgressReader::new(file, move |done| progress(done, size));
+        let resp = self
+            .http()?
+            .put(&location)
+            .header("Content-Type", &mime)
+            .header("Content-Length", size.to_string())
+            .body(reqwest::blocking::Body::new(reader))
+            .send()
+            .context("覆盖上传失败")?;
+        let status = resp.status();
+        let text = resp.text()?;
+        if !status.is_success() {
+            bail!("覆盖上传失败（{status}）：{text}");
+        }
+        serde_json::from_str(&text).with_context(|| format!("解析上传结果失败: {text}"))
+    }
+
+    /// 找到（或创建）某个父目录下的同名文件夹。
+    pub fn ensure_folder(&self, parent: &str, name: &str) -> Result<DriveEntry> {
+        if let Some(entry) = self.find_child(parent, name)? {
+            if entry.is_folder() {
+                return Ok(entry);
+            }
+        }
+        self.create_folder(parent, name)
+    }
 }
 
 struct ProgressReader<R, F> {

@@ -1,7 +1,9 @@
 use crate::auth::start_auth;
-use crate::config::{Account, MountSettings, Settings, UiSettings};
+use crate::config::{Account, MountSettings, Settings, SyncSettings, UiSettings};
 use crate::google::{FileItem, QuotaInfo};
 use crate::mount::MountStatus;
+use crate::office::{self, DocContent, DocKind, OpenedDoc};
+use crate::shell;
 use crate::state::AppState;
 use crate::transfers::Transfer;
 use axum::extract::{Path, Query, State};
@@ -74,9 +76,28 @@ pub fn router(state: AppState) -> Router {
         .route("/api/transfers/upload", post(upload_file))
         .route("/api/transfers/download", post(download_file))
         .route("/api/transfers/clear", post(clear_transfers))
+        .route("/api/transfers/upload-tree", post(upload_tree))
         .route("/api/mount", get(mount_status))
         .route("/api/mount/start", post(mount_start))
         .route("/api/mount/stop", post(mount_stop))
+        .route("/api/office/open", post(office_open))
+        .route("/api/office/create", post(office_create))
+        .route("/api/office/save", post(office_save))
+        .route("/api/office/recent", get(office_recent))
+        .route("/api/office/local", get(office_local))
+        .route("/api/office/close", post(office_close))
+        .route("/api/office/slides/add", post(office_slide_add))
+        .route("/api/office/slides/delete", post(office_slide_delete))
+        .route("/api/office/slides/move", post(office_slide_move))
+        .route("/api/sync/status", get(sync_status))
+        .route("/api/sync/run", post(sync_run))
+        .route("/api/sync/reset", post(sync_reset))
+        .route("/api/shell/status", get(shell_status))
+        .route("/api/shell/menu", post(shell_menu))
+        .route("/api/shell/open", post(shell_open))
+        .route("/api/shell/upload", post(shell_upload))
+        .route("/api/shell/pending", get(shell_pending))
+        .route("/api/shell/ack", post(shell_ack))
         .layer(CorsLayer::permissive())
         .with_state(state)
 }
@@ -106,6 +127,7 @@ struct SettingsPatch {
     refresh_interval_secs: Option<u64>,
     mount: Option<MountSettings>,
     ui: Option<UiSettings>,
+    sync: Option<SyncSettings>,
     proxy: Option<String>,
 }
 
@@ -129,10 +151,18 @@ async fn update_settings(
         if let Some(v) = patch.ui {
             s.ui = v;
         }
+        if let Some(v) = patch.sync {
+            s.sync = v;
+        }
         if let Some(v) = patch.proxy {
             s.proxy = v;
         }
     })?;
+    if updated.sync.enabled {
+        state.sync().restart(state.clone());
+    } else {
+        state.sync().stop();
+    }
     Ok(Json(updated))
 }
 
@@ -393,4 +423,420 @@ async fn mount_start(
 async fn mount_stop(State(state): State<AppState>) -> ApiResult<MountStatus> {
     let status = state.mounts().lock().stop()?;
     Ok(Json(status))
+}
+
+// ---------------------------------------------------------------------------
+// Office 文档
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Deserialize)]
+struct OfficeOpenBody {
+    path: Option<String>,
+    file_id: Option<String>,
+    name: Option<String>,
+    parent: Option<String>,
+}
+
+async fn office_open(
+    State(state): State<AppState>,
+    Json(body): Json<OfficeOpenBody>,
+) -> ApiResult<OpenedDoc> {
+    let local = body
+        .path
+        .as_ref()
+        .map(|p| p.trim().to_string())
+        .filter(|p| !p.is_empty());
+    if let Some(path) = local {
+        let office = state.office().clone();
+        let doc = blocking(move || office.open_local(std::path::Path::new(&path), None, None)).await?;
+        return Ok(Json(doc));
+    }
+
+    let file_id = body
+        .file_id
+        .ok_or_else(|| anyhow::anyhow!("缺少 path 或 file_id"))?;
+    // 同一个云端文件已经打开时直接复用会话，避免覆盖未保存的修改。
+    if let Some(existing) = state.office().find_by_file_id(&file_id) {
+        return Ok(Json(existing));
+    }
+    let name = body
+        .name
+        .filter(|n| !n.trim().is_empty())
+        .unwrap_or_else(|| "未命名.docx".to_string());
+    let kind = DocKind::from_name(&name)
+        .ok_or_else(|| anyhow::anyhow!("只支持 .docx / .xlsx / .pptx 文档，当前文件：{name}"))?;
+    let safe_name = office::sanitize_file_name(&name, kind.extension());
+    let dest = crate::config::office_cache_dir()
+        .join(&file_id)
+        .join(&safe_name);
+
+    let client = state.drive(None)?;
+    let dest_for_download = dest.clone();
+    let fid = file_id.clone();
+    blocking(move || -> anyhow::Result<()> {
+        if let Some(parent) = dest_for_download.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        // 每次打开都从云端取最新版本；已经打开的会话在上面直接复用了。
+        client.download_to(&fid, &dest_for_download, |_, _| {})?;
+        Ok(())
+    })
+    .await?;
+
+    let office = state.office().clone();
+    let parent = body.parent.clone();
+    let doc = blocking(move || office.open_local(&dest, Some(file_id), parent)).await?;
+    Ok(Json(doc))
+}
+
+#[derive(Debug, Deserialize)]
+struct OfficeCreateBody {
+    kind: DocKind,
+    name: String,
+    parent: Option<String>,
+    #[serde(default)]
+    upload: bool,
+}
+
+async fn office_create(
+    State(state): State<AppState>,
+    Json(body): Json<OfficeCreateBody>,
+) -> ApiResult<serde_json::Value> {
+    let office = state.office().clone();
+    let dir = crate::config::documents_dir();
+    let kind = body.kind;
+    let name = body.name;
+    let doc = blocking(move || office.create(kind, &name, &dir)).await?;
+
+    if !body.upload {
+        return Ok(Json(json!({ "doc": doc, "uploaded": false })));
+    }
+    let state_for_upload = state.clone();
+    let mut doc_for_upload = doc.clone();
+    doc_for_upload.parent = body.parent.clone();
+    let result = blocking(move || upload_document(&state_for_upload, &doc_for_upload)).await;
+    match result {
+        Ok(remote_id) => {
+            let latest = state.office().get(&doc.doc_id).unwrap_or(doc);
+            Ok(Json(json!({ "doc": latest, "uploaded": true, "remote_id": remote_id })))
+        }
+        Err(err) => Ok(Json(json!({
+            "doc": doc,
+            "uploaded": false,
+            "upload_error": format!("{:#}", err.0),
+        }))),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct OfficeSaveBody {
+    doc_id: String,
+    content: DocContent,
+    #[serde(default)]
+    upload: bool,
+}
+
+async fn office_save(
+    State(state): State<AppState>,
+    Json(body): Json<OfficeSaveBody>,
+) -> ApiResult<serde_json::Value> {
+    let office = state.office().clone();
+    let doc_id = body.doc_id;
+    let content = body.content;
+    let doc = blocking(move || office.save(&doc_id, content)).await?;
+
+    if !body.upload {
+        return Ok(Json(json!({ "doc": doc, "uploaded": false })));
+    }
+    let state_for_upload = state.clone();
+    let doc_for_upload = doc.clone();
+    let result = blocking(move || upload_document(&state_for_upload, &doc_for_upload)).await;
+    match result {
+        Ok(remote_id) => {
+            let latest = state.office().get(&doc.doc_id).unwrap_or(doc);
+            Ok(Json(json!({ "doc": latest, "uploaded": true, "remote_id": remote_id })))
+        }
+        Err(err) => Ok(Json(json!({
+            "doc": doc,
+            "uploaded": false,
+            "upload_error": format!("{:#}", err.0),
+        }))),
+    }
+}
+
+fn upload_document(state: &AppState, doc: &OpenedDoc) -> anyhow::Result<String> {
+    let client = state.drive(None)?;
+    let path = PathBuf::from(&doc.local_path);
+    let parent = doc.parent.clone().unwrap_or_else(|| "root".to_string());
+    let entry = match doc.file_id.clone() {
+        Some(file_id) => match client.upload_replace(&file_id, &path, |_, _| {}) {
+            Ok(entry) => entry,
+            Err(_) => client.upload_from(&parent, &path, |_, _| {})?,
+        },
+        None => client.upload_from(&parent, &path, |_, _| {})?,
+    };
+    state
+        .office()
+        .mark_synced(&doc.doc_id, entry.id.clone(), Some(parent))?;
+    Ok(entry.id)
+}
+
+async fn office_recent(State(state): State<AppState>) -> ApiResult<Vec<office::DocSummary>> {
+    Ok(Json(state.office().recent()))
+}
+
+#[derive(Debug, Deserialize)]
+struct DocIdBody {
+    doc_id: String,
+}
+
+async fn office_close(
+    State(state): State<AppState>,
+    Json(body): Json<DocIdBody>,
+) -> ApiResult<serde_json::Value> {
+    state.office().close(&body.doc_id);
+    Ok(Json(json!({ "ok": true })))
+}
+
+#[derive(Debug, Deserialize)]
+struct SlideAddBody {
+    doc_id: String,
+    #[serde(default)]
+    after: Option<usize>,
+}
+
+async fn office_slide_add(
+    State(state): State<AppState>,
+    Json(body): Json<SlideAddBody>,
+) -> ApiResult<OpenedDoc> {
+    let office = state.office().clone();
+    let doc_id = body.doc_id;
+    let after = body.after.unwrap_or(0);
+    let doc = blocking(move || {
+        office.pptx_mutate(&doc_id, |pkg, deck| {
+            crate::office::pptx::add_slide(pkg, deck, after)
+        })
+    })
+    .await?;
+    Ok(Json(doc))
+}
+
+#[derive(Debug, Deserialize)]
+struct SlideDeleteBody {
+    doc_id: String,
+    index: usize,
+}
+
+async fn office_slide_delete(
+    State(state): State<AppState>,
+    Json(body): Json<SlideDeleteBody>,
+) -> ApiResult<OpenedDoc> {
+    let office = state.office().clone();
+    let doc_id = body.doc_id;
+    let index = body.index;
+    let doc = blocking(move || {
+        office.pptx_mutate(&doc_id, |pkg, deck| {
+            crate::office::pptx::delete_slide(pkg, deck, index)
+        })
+    })
+    .await?;
+    Ok(Json(doc))
+}
+
+#[derive(Debug, Deserialize)]
+struct SlideMoveBody {
+    doc_id: String,
+    from: usize,
+    to: usize,
+}
+
+async fn office_slide_move(
+    State(state): State<AppState>,
+    Json(body): Json<SlideMoveBody>,
+) -> ApiResult<OpenedDoc> {
+    let office = state.office().clone();
+    let doc_id = body.doc_id;
+    let from = body.from;
+    let to = body.to;
+    let doc = blocking(move || {
+        office.pptx_mutate(&doc_id, |pkg, deck| {
+            crate::office::pptx::move_slide(pkg, deck, from, to)
+        })
+    })
+    .await?;
+    Ok(Json(doc))
+}
+
+// ---------------------------------------------------------------------------
+// 自动同步
+// ---------------------------------------------------------------------------
+
+async fn sync_status(State(state): State<AppState>) -> ApiResult<crate::sync::SyncStatus> {
+    Ok(Json(state.sync().status()))
+}
+
+async fn sync_run(State(state): State<AppState>) -> ApiResult<crate::sync::SyncStatus> {
+    let state_for_task = state.clone();
+    let status = blocking(move || state_for_task.sync().run_now(state_for_task.clone())).await?;
+    Ok(Json(status))
+}
+
+async fn sync_reset(State(state): State<AppState>) -> ApiResult<serde_json::Value> {
+    state.sync().reset_history();
+    Ok(Json(json!({ "ok": true })))
+}
+
+// ---------------------------------------------------------------------------
+// 资源管理器右键菜单
+// ---------------------------------------------------------------------------
+
+async fn shell_status(State(state): State<AppState>) -> ApiResult<serde_json::Value> {
+    Ok(Json(json!({
+        "menu": shell::status(),
+        "sync": state.sync().status(),
+        "pending": shell::pending(),
+    })))
+}
+
+#[derive(Debug, Deserialize)]
+struct ShellMenuBody {
+    install: bool,
+}
+
+async fn shell_menu(
+    State(_state): State<AppState>,
+    Json(body): Json<ShellMenuBody>,
+) -> ApiResult<shell::MenuStatus> {
+    let status = if body.install {
+        shell::install_menu()?
+    } else {
+        shell::uninstall_menu()?
+    };
+    Ok(Json(status))
+}
+
+#[derive(Debug, Deserialize)]
+struct ShellPathBody {
+    path: String,
+}
+
+async fn shell_open(
+    State(_state): State<AppState>,
+    Json(body): Json<ShellPathBody>,
+) -> ApiResult<serde_json::Value> {
+    shell::push_open(&body.path);
+    shell::focus_app_window();
+    Ok(Json(json!({ "ok": true })))
+}
+
+async fn shell_upload(
+    State(state): State<AppState>,
+    Json(body): Json<ShellPathBody>,
+) -> ApiResult<serde_json::Value> {
+    let client = state.drive(None)?;
+    let path = PathBuf::from(&body.path);
+    if !path.exists() {
+        return Err(ApiError(anyhow::anyhow!("路径不存在：{}", body.path)));
+    }
+    let id = state
+        .transfers()
+        .start_upload_tree(client, "root".to_string(), path);
+    Ok(Json(json!({ "id": id })))
+}
+
+async fn shell_pending(State(_state): State<AppState>) -> ApiResult<shell::PendingQueue> {
+    Ok(Json(shell::pending()))
+}
+
+#[derive(Debug, Deserialize)]
+struct ShellAckBody {
+    #[serde(default)]
+    opens: Vec<String>,
+    #[serde(default)]
+    uploads: Vec<String>,
+}
+
+async fn shell_ack(
+    State(_state): State<AppState>,
+    Json(body): Json<ShellAckBody>,
+) -> ApiResult<serde_json::Value> {
+    shell::ack(&body.opens, &body.uploads);
+    Ok(Json(json!({ "ok": true })))
+}
+
+// ---------------------------------------------------------------------------
+// 本地文档目录 / 文件夹上传
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Serialize)]
+struct LocalDocsResponse {
+    dir: String,
+    items: Vec<LocalDocItem>,
+}
+
+#[derive(Debug, Serialize)]
+struct LocalDocItem {
+    name: String,
+    path: String,
+    kind: DocKind,
+    size: u64,
+    modified: i64,
+}
+
+async fn office_local() -> ApiResult<LocalDocsResponse> {
+    let dir = crate::config::documents_dir();
+    let mut out = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(&dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !path.is_file() {
+                continue;
+            }
+            let name = entry.file_name().to_string_lossy().to_string();
+            let Some(kind) = DocKind::from_name(&name) else {
+                continue;
+            };
+            let Ok(meta) = entry.metadata() else {
+                continue;
+            };
+            let modified = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(0);
+            out.push(LocalDocItem {
+                name,
+                path: path.to_string_lossy().to_string(),
+                kind,
+                size: meta.len(),
+                modified,
+            });
+        }
+    }
+    out.sort_by(|a, b| b.modified.cmp(&a.modified));
+    Ok(Json(LocalDocsResponse {
+        dir: dir.to_string_lossy().to_string(),
+        items: out,
+    }))
+}
+
+#[derive(Debug, Deserialize)]
+struct UploadTreeBody {
+    parent: Option<String>,
+    path: String,
+}
+
+async fn upload_tree(
+    State(state): State<AppState>,
+    Json(body): Json<UploadTreeBody>,
+) -> ApiResult<serde_json::Value> {
+    let client = state.drive(None)?;
+    let path = PathBuf::from(&body.path);
+    if !path.exists() {
+        return Err(ApiError(anyhow::anyhow!("路径不存在：{}", body.path)));
+    }
+    let parent = body.parent.unwrap_or_else(|| "root".to_string());
+    let id = state.transfers().start_upload_tree(client, parent, path);
+    Ok(Json(json!({ "id": id })))
 }

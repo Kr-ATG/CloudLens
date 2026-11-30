@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -6,6 +8,8 @@ import '../api.dart';
 import '../app_state.dart';
 import '../theme.dart';
 import 'dashboard_page.dart';
+import 'doc_editor_page.dart';
+import 'docs_page.dart';
 import 'files_page.dart';
 import 'mount_page.dart';
 import 'settings_page.dart';
@@ -20,8 +24,44 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   int _index = 0;
+  AppState? _state;
 
   void _go(int index) => setState(() => _index = index);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final state = context.read<AppState>();
+      _state = state;
+      state.addListener(_onStateChanged);
+      _onStateChanged();
+    });
+  }
+
+  @override
+  void dispose() {
+    _state?.removeListener(_onStateChanged);
+    super.dispose();
+  }
+
+  /// 资源管理器右键「用 CloudLens 打开并编辑」会进入待处理队列。
+  void _onStateChanged() {
+    final path = _state?.takePendingOpen();
+    if (path == null) return;
+    scheduleMicrotask(() async {
+      try {
+        final doc = await _state!.openLocalDoc(path);
+        if (!mounted) return;
+        setState(() => _index = 2);
+        unawaited(openDocEditor(context, doc));
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('打开失败：$e')));
+        }
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -29,6 +69,7 @@ class _HomePageState extends State<HomePage> {
     final pages = [
       DashboardPage(onNavigate: _go),
       const FilesPage(),
+      const DocsPage(),
       const TransfersPage(),
       const MountPage(),
       const SettingsPage(),
@@ -40,6 +81,7 @@ class _HomePageState extends State<HomePage> {
         const SingleActivator(LogicalKeyboardKey.digit3, control: true): () => _go(2),
         const SingleActivator(LogicalKeyboardKey.digit4, control: true): () => _go(3),
         const SingleActivator(LogicalKeyboardKey.digit5, control: true): () => _go(4),
+        const SingleActivator(LogicalKeyboardKey.digit6, control: true): () => _go(5),
       },
       child: Focus(
         autofocus: true,
@@ -108,13 +150,14 @@ class _Sidebar extends StatelessWidget {
           const SizedBox(height: 34),
           _navItem(context, 0, Icons.space_dashboard_rounded, '概览'),
           _navItem(context, 1, Icons.folder_rounded, '文件'),
-          _navItem(context, 2, Icons.swap_vert_rounded, '传输'),
-          _navItem(context, 3, Icons.storage_rounded, '挂载'),
+          _navItem(context, 2, Icons.description_rounded, '文档'),
+          _navItem(context, 3, Icons.swap_vert_rounded, '传输'),
+          _navItem(context, 4, Icons.storage_rounded, '挂载'),
           const Spacer(),
           if (state.mount.running) _mountBadge(context),
           const SizedBox(height: 10),
           if (account != null) _accountCard(context, account),
-          _navItem(context, 4, Icons.settings_rounded, '设置'),
+          _navItem(context, 5, Icons.settings_rounded, '设置'),
           const SizedBox(height: 18),
         ],
       ),
@@ -184,7 +227,7 @@ class _Sidebar extends StatelessWidget {
             ),
           const Divider(height: 8),
           MenuItemButton(
-            onPressed: () => onSelect(4),
+            onPressed: () => onSelect(5),
             leadingIcon: const Icon(Icons.add, size: 17),
             child: const Text('添加账号 / 设置'),
           ),

@@ -5,15 +5,22 @@ mod auth;
 mod config;
 mod google;
 mod mount;
+mod office;
+mod shell;
 mod state;
+mod sync;
 mod transfers;
 
 use anyhow::Result;
 use std::sync::Mutex;
 use tracing_subscriber::EnvFilter;
 
-#[tokio::main]
-async fn main() -> Result<()> {
+fn main() -> Result<()> {
+    // 右键菜单会直接调用 `cloudlens-engine.exe --shell-*`，这条路径不需要启动服务。
+    if let Some(code) = handle_shell_cli() {
+        std::process::exit(code);
+    }
+
     let log_file = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
@@ -34,17 +41,42 @@ async fn main() -> Result<()> {
     }
 
     let state = state::AppState::load()?;
+    if state.settings().sync.enabled {
+        state.sync().restart(state.clone());
+    }
     let app = api::router(state);
 
-    let listener = match tokio::net::TcpListener::bind(("127.0.0.1", desired_port)).await {
-        Ok(l) => l,
-        Err(_) => tokio::net::TcpListener::bind(("127.0.0.1", 0)).await?,
-    };
-    let addr = listener.local_addr()?;
-    std::fs::write(config::port_path(), addr.port().to_string())?;
-    tracing::info!("CloudLens engine listening on http://{addr}");
-    println!("CLOUDLENS_PORT={}", addr.port());
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?
+        .block_on(async move {
+            let listener = match tokio::net::TcpListener::bind(("127.0.0.1", desired_port)).await {
+                Ok(l) => l,
+                Err(_) => tokio::net::TcpListener::bind(("127.0.0.1", 0)).await?,
+            };
+            let addr = listener.local_addr()?;
+            std::fs::write(config::port_path(), addr.port().to_string())?;
+            tracing::info!("CloudLens engine listening on http://{addr}");
+            println!("CLOUDLENS_PORT={}", addr.port());
+            axum::serve(listener, app).await?;
+            Ok::<(), anyhow::Error>(())
+        })
+}
 
-    axum::serve(listener, app).await?;
-    Ok(())
+fn handle_shell_cli() -> Option<i32> {
+    let args: Vec<String> = std::env::args().collect();
+    let idx = args.iter().position(|a| a.starts_with("--shell-"))?;
+    let flag = args[idx].clone();
+    let path = args.get(idx + 1).cloned().unwrap_or_default();
+    let result = match flag.as_str() {
+        "--shell-open" => shell::cli_open(&path),
+        "--shell-upload" => shell::cli_upload(&path),
+        "--shell-install" => shell::cli_install_menu(),
+        "--shell-uninstall" => shell::cli_uninstall_menu(),
+        _ => return None,
+    };
+    Some(match result {
+        Ok(()) => 0,
+        Err(_) => 1,
+    })
 }

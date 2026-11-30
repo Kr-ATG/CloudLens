@@ -1,4 +1,4 @@
-﻿; CloudLens 云镜 —— Inno Setup 6 安装包脚本（极简向导）
+; CloudLens 云镜 —— Inno Setup 6 安装包脚本（极简向导）
 ;
 ; 由 scripts\build.ps1 调用，不要直接双击编译：
 ;   ISCC.exe /DMyAppVersion=1.0.0 /DWinFspMsi=WinFsp-2.1.25156.msi installer.iss
@@ -81,6 +81,46 @@ Source: "..\dist\CloudLens\installers\{#WinFspMsi}"; DestDir: "{tmp}"; Flags: do
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"
 Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
+
+[Registry]
+; 右键菜单：安装时直接写入当前用户，卸载时整体删除。
+; 应用内「设置 → 资源管理器右键菜单」也可以随时重新安装 / 卸载（便携版用户走这条路）。
+Root: HKCU; Subkey: "Software\Classes\*\shell\CloudLens.Upload"; ValueType: string; ValueName: ""; ValueData: "上传到 CloudLens 云盘"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\*\shell\CloudLens.Upload"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\{#MyAppExeName},0"
+Root: HKCU; Subkey: "Software\Classes\*\shell\CloudLens.Upload"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Document"
+Root: HKCU; Subkey: "Software\Classes\*\shell\CloudLens.Upload"; ValueType: string; ValueName: "Position"; ValueData: "top"
+Root: HKCU; Subkey: "Software\Classes\*\shell\CloudLens.Upload\command"; ValueType: string; ValueName: ""; ValueData: """{app}\cloudlens-engine.exe"" --shell-upload ""%1"""
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\CloudLens.Upload"; ValueType: string; ValueName: ""; ValueData: "上传到 CloudLens 云盘"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\CloudLens.Upload"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\{#MyAppExeName},0"
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\CloudLens.Upload"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Document"
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\CloudLens.Upload"; ValueType: string; ValueName: "Position"; ValueData: "top"
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\CloudLens.Upload\command"; ValueType: string; ValueName: ""; ValueData: """{app}\cloudlens-engine.exe"" --shell-upload ""%1"""
+Root: HKCU; Subkey: "Software\Classes\Directory\Background\shell\CloudLens.Upload"; ValueType: string; ValueName: ""; ValueData: "上传此文件夹到 CloudLens 云盘"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Directory\Background\shell\CloudLens.Upload"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\{#MyAppExeName},0"
+Root: HKCU; Subkey: "Software\Classes\Directory\Background\shell\CloudLens.Upload"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Single"
+Root: HKCU; Subkey: "Software\Classes\Directory\Background\shell\CloudLens.Upload\command"; ValueType: string; ValueName: ""; ValueData: """{app}\cloudlens-engine.exe"" --shell-upload ""%V"""
+Root: HKCU; Subkey: "Software\Classes\Drive\shell\CloudLens.Upload"; ValueType: string; ValueName: ""; ValueData: "上传到 CloudLens 云盘"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Drive\shell\CloudLens.Upload"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\{#MyAppExeName},0"
+Root: HKCU; Subkey: "Software\Classes\Drive\shell\CloudLens.Upload"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Document"
+Root: HKCU; Subkey: "Software\Classes\Drive\shell\CloudLens.Upload\command"; ValueType: string; ValueName: ""; ValueData: """{app}\cloudlens-engine.exe"" --shell-upload ""%1"""
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.docx\shell\CloudLens.Open"; ValueType: string; ValueName: ""; ValueData: "用 CloudLens 打开并编辑"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.docx\shell\CloudLens.Open"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\{#MyAppExeName},0"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.docx\shell\CloudLens.Open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\cloudlens-engine.exe"" --shell-open ""%1"""
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.docm\shell\CloudLens.Open"; ValueType: string; ValueName: ""; ValueData: "用 CloudLens 打开并编辑"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.docm\shell\CloudLens.Open"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\{#MyAppExeName},0"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.docm\shell\CloudLens.Open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\cloudlens-engine.exe"" --shell-open ""%1"""
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.xlsx\shell\CloudLens.Open"; ValueType: string; ValueName: ""; ValueData: "用 CloudLens 打开并编辑"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.xlsx\shell\CloudLens.Open"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\{#MyAppExeName},0"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.xlsx\shell\CloudLens.Open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\cloudlens-engine.exe"" --shell-open ""%1"""
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.xlsm\shell\CloudLens.Open"; ValueType: string; ValueName: ""; ValueData: "用 CloudLens 打开并编辑"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.xlsm\shell\CloudLens.Open"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\{#MyAppExeName},0"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.xlsm\shell\CloudLens.Open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\cloudlens-engine.exe"" --shell-open ""%1"""
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.pptx\shell\CloudLens.Open"; ValueType: string; ValueName: ""; ValueData: "用 CloudLens 打开并编辑"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.pptx\shell\CloudLens.Open"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\{#MyAppExeName},0"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.pptx\shell\CloudLens.Open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\cloudlens-engine.exe"" --shell-open ""%1"""
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.pptm\shell\CloudLens.Open"; ValueType: string; ValueName: ""; ValueData: "用 CloudLens 打开并编辑"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.pptm\shell\CloudLens.Open"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\{#MyAppExeName},0"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.pptm\shell\CloudLens.Open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\cloudlens-engine.exe"" --shell-open ""%1"""
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent

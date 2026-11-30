@@ -7,6 +7,7 @@ import '../app_state.dart';
 import '../theme.dart';
 import '../utils.dart';
 import '../widgets/common.dart';
+import 'doc_editor_page.dart';
 
 class FilesPage extends StatefulWidget {
   const FilesPage({super.key});
@@ -113,6 +114,73 @@ class _FilesPageState extends State<FilesPage> {
     }
   }
 
+  Future<void> _uploadFolder() async {
+    final dir = await FilePicker.getDirectoryPath(dialogTitle: '选择要上传的文件夹');
+    if (dir == null) return;
+    final state = context.read<AppState>();
+    try {
+      await state.uploadTree(_currentId, dir);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已开始上传文件夹')));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('上传失败：$e')));
+    }
+  }
+
+  bool _isOffice(FileItem item) {
+    final name = item.name.toLowerCase();
+    return name.endsWith('.docx') || name.endsWith('.xlsx') || name.endsWith('.pptx');
+  }
+
+  Future<void> _openDoc(FileItem item) async {
+    final state = context.read<AppState>();
+    try {
+      final doc = await state.openCloudDoc(item, parent: _currentId);
+      if (!mounted) return;
+      await openDocEditor(context, doc);
+      await _load();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('打开失败：$e')));
+    }
+  }
+
+  Future<void> _newDoc(String kind) async {
+    final defaultName = switch (kind) {
+      'xlsx' => '未命名表格',
+      'pptx' => '未命名演示文稿',
+      _ => '未命名文档',
+    };
+    final controller = TextEditingController(text: defaultName);
+    final name = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('新建文档'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(hintText: '文件名（不用写扩展名）'),
+          onSubmitted: (value) => Navigator.pop(context, value),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
+          FilledButton(onPressed: () => Navigator.pop(context, controller.text.trim()), child: const Text('创建并打开')),
+        ],
+      ),
+    );
+    if (name == null || name.trim().isEmpty) return;
+    try {
+      final doc = await context.read<AppState>().createDoc(kind, name.trim(), parent: _currentId);
+      await _load();
+      if (!mounted) return;
+      await openDocEditor(context, doc);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('新建失败：$e')));
+    }
+  }
+
   Future<void> _newFolder() async {
     final controller = TextEditingController();
     final name = await showDialog<String>(
@@ -211,7 +279,7 @@ class _FilesPageState extends State<FilesPage> {
               const Text('文件', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: -0.4)),
               const Spacer(),
               SizedBox(
-                width: 280,
+                width: 220,
                 height: 40,
                 child: TextField(
                   controller: _search,
@@ -236,7 +304,44 @@ class _FilesPageState extends State<FilesPage> {
               const SizedBox(width: 10),
               IconButton(onPressed: () => _load(), icon: const Icon(Icons.refresh_rounded, size: 20)),
               const SizedBox(width: 6),
-              OutlinedButton.icon(onPressed: _newFolder, icon: const Icon(Icons.create_new_folder_outlined, size: 17), label: const Text('新建文件夹')),
+              PopupMenuButton<String>(
+                tooltip: '新建',
+                onSelected: (value) {
+                  if (value == 'folder') {
+                    _newFolder();
+                  } else {
+                    _newDoc(value);
+                  }
+                },
+                itemBuilder: (context) => const [
+                  PopupMenuItem(value: 'folder', child: Text('新建文件夹')),
+                  PopupMenuDivider(),
+                  PopupMenuItem(value: 'docx', child: Text('Word 文档')),
+                  PopupMenuItem(value: 'xlsx', child: Text('Excel 表格')),
+                  PopupMenuItem(value: 'pptx', child: Text('PPT 演示文稿')),
+                ],
+                child: Container(
+                  height: 40,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Theme.of(context).colorScheme.outline.withOpacity(0.9)),
+                  ),
+                  child: const Row(
+                    children: [
+                      Icon(Icons.add, size: 16),
+                      SizedBox(width: 6),
+                      Text('新建', style: TextStyle(fontSize: 13)),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: _uploadFolder,
+                icon: const Icon(Icons.drive_folder_upload_outlined, size: 17),
+                label: const Text('上传文件夹'),
+              ),
               const SizedBox(width: 8),
               FilledButton.icon(onPressed: _upload, icon: const Icon(Icons.upload_rounded, size: 17), label: const Text('上传')),
             ],
@@ -369,7 +474,9 @@ class _FilesPageState extends State<FilesPage> {
       color: selected ? kAccent.withOpacity(0.07) : Colors.transparent,
       child: InkWell(
         onTap: () => setState(() => _selected = item),
-        onDoubleTap: item.isFolder ? () => _enter(item) : () => _download(item),
+        onDoubleTap: item.isFolder
+            ? () => _enter(item)
+            : (_isOffice(item) ? () => _openDoc(item) : () => _download(item)),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
           child: Row(
@@ -408,6 +515,9 @@ class _FilesPageState extends State<FilesPage> {
                           openUrl(item.webViewLink!);
                         }
                         break;
+                      case 'edit':
+                        _openDoc(item);
+                        break;
                       case 'download':
                         _download(item);
                         break;
@@ -420,8 +530,11 @@ class _FilesPageState extends State<FilesPage> {
                     }
                   },
                   itemBuilder: (context) => [
-                    if (item.isFolder || item.webViewLink != null)
-                      PopupMenuItem(value: 'open', child: Text(item.isFolder ? '打开' : '在网页打开')),
+                    if (item.isFolder)
+                      const PopupMenuItem(value: 'open', child: Text('打开')),
+                    if (_isOffice(item)) const PopupMenuItem(value: 'edit', child: Text('打开并编辑')),
+                    if (!item.isFolder && !_isOffice(item) && item.webViewLink != null)
+                      const PopupMenuItem(value: 'open', child: Text('在网页打开')),
                     if (!item.isFolder) const PopupMenuItem(value: 'download', child: Text('下载到本地')),
                     const PopupMenuItem(value: 'rename', child: Text('重命名')),
                     const PopupMenuDivider(),

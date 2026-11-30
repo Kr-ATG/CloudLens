@@ -6,6 +6,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 
 import 'api.dart';
+import 'models/office.dart';
 
 class AppState extends ChangeNotifier {
   AppState(this.api);
@@ -26,6 +27,16 @@ class AppState extends ChangeNotifier {
   List<TransferItem> transfers = [];
   AuthStatus? auth;
   bool authBusy = false;
+
+  List<DocSummary> recentDocs = [];
+  List<LocalDoc> localDocs = [];
+  String localDocsDir = '';
+  SyncStatusInfo? syncStatus;
+  ShellMenuStatus? menuStatus;
+  String? lastShellMessage;
+
+  final List<String> _pendingOpens = [];
+  Timer? _shellTimer;
 
   Timer? _transferTimer;
   Timer? _quotaTimer;
@@ -49,7 +60,11 @@ class AppState extends ChangeNotifier {
       if (loggedIn) {
         await refreshQuota();
         await refreshTransfers();
+        await refreshRecentDocs();
+        await refreshLocalDocs();
+        await refreshSyncStatus();
       }
+      await refreshShellStatus();
       _startTimers();
       fatalError = null;
     } catch (e) {
@@ -72,6 +87,8 @@ class AppState extends ChangeNotifier {
     _quotaTimer = Timer.periodic(Duration(seconds: secs), (_) {
       if (loggedIn) refreshQuota(silent: true);
     });
+    _shellTimer?.cancel();
+    _shellTimer = Timer.periodic(const Duration(seconds: 2), (_) => _pollShell());
   }
 
   Future<void> refreshSettings() async {
@@ -122,6 +139,7 @@ class AppState extends ChangeNotifier {
       'refresh_interval_secs': next.refreshIntervalSecs,
       'mount': next.mount.toJson(),
       'ui': next.ui.toJson(),
+      'sync': next.sync.toJson(),
     }) as Map<String, dynamic>;
     settings = AppSettings.fromJson(json);
     _startTimers();
@@ -264,10 +282,205 @@ class AppState extends ChangeNotifier {
     await refreshTransfers();
   }
 
+  /// 上传一个本地文件夹（或文件）到指定云端目录。
+  Future<void> uploadTree(String parent, String path) async {
+    await api.post('/api/transfers/upload-tree', {'parent': parent, 'path': path});
+    await refreshTransfers();
+  }
+
+  // -------------------------------------------------------------------------
+  // Office 文档
+  // -------------------------------------------------------------------------
+
+  Future<OfficeDoc> openLocalDoc(String path) async {
+    final json = await api.post('/api/office/open', {'path': path}) as Map<String, dynamic>;
+    await refreshRecentDocs();
+    return OfficeDoc.fromJson(json);
+  }
+
+  Future<OfficeDoc> openCloudDoc(FileItem file, {String parent = 'root'}) async {
+    final json = await api.post('/api/office/open', {
+      'file_id': file.id,
+      'name': file.name,
+      'parent': parent,
+    }) as Map<String, dynamic>;
+    await refreshRecentDocs();
+    return OfficeDoc.fromJson(json);
+  }
+
+  Future<OfficeDoc> createDoc(String kind, String name, {String parent = 'root', bool upload = true}) async {
+    final json = await api.post('/api/office/create', {
+      'kind': kind,
+      'name': name,
+      'parent': parent,
+      'upload': upload,
+    }) as Map<String, dynamic>;
+    await refreshRecentDocs();
+    await refreshLocalDocs();
+    return OfficeDoc.fromJson(json['doc'] as Map<String, dynamic>);
+  }
+
+  Future<DocSaveResult> saveDoc(OfficeDoc doc, {bool upload = false}) async {
+    final json = await api.post('/api/office/save', {
+      'doc_id': doc.docId,
+      'content': doc.contentJson(),
+      'upload': upload,
+    }) as Map<String, dynamic>;
+    await refreshRecentDocs();
+    return DocSaveResult(
+      doc: OfficeDoc.fromJson(json['doc'] as Map<String, dynamic>),
+      uploaded: json['uploaded'] == true,
+      uploadError: json['upload_error'] as String?,
+    );
+  }
+
+  Future<OfficeDoc> addSlide(String docId, int after) async {
+    final json = await api.post('/api/office/slides/add', {'doc_id': docId, 'after': after})
+        as Map<String, dynamic>;
+    return OfficeDoc.fromJson(json);
+  }
+
+  Future<OfficeDoc> deleteSlide(String docId, int index) async {
+    final json = await api.post('/api/office/slides/delete', {'doc_id': docId, 'index': index})
+        as Map<String, dynamic>;
+    return OfficeDoc.fromJson(json);
+  }
+
+  Future<OfficeDoc> moveSlide(String docId, int from, int to) async {
+    final json = await api.post('/api/office/slides/move', {'doc_id': docId, 'from': from, 'to': to})
+        as Map<String, dynamic>;
+    return OfficeDoc.fromJson(json);
+  }
+
+  Future<void> closeDoc(String docId) async {
+    try {
+      await api.post('/api/office/close', {'doc_id': docId});
+    } catch (_) {}
+    await refreshRecentDocs();
+  }
+
+  Future<void> refreshRecentDocs() async {
+    try {
+      final list = await api.get('/api/office/recent') as List<dynamic>;
+      recentDocs = list.map((e) => DocSummary.fromJson(e as Map<String, dynamic>)).toList();
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> refreshLocalDocs() async {
+    try {
+      final json = await api.get('/api/office/local') as Map<String, dynamic>;
+      localDocsDir = json['dir'] as String? ?? '';
+      localDocs = (json['items'] as List<dynamic>? ?? [])
+          .map((e) => LocalDoc.fromJson(e as Map<String, dynamic>))
+          .toList();
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  // -------------------------------------------------------------------------
+  // 自动同步
+  // -------------------------------------------------------------------------
+
+  Future<SyncStatusInfo?> refreshSyncStatus() async {
+    try {
+      syncStatus = SyncStatusInfo.fromJson(await api.get('/api/sync/status') as Map<String, dynamic>);
+      notifyListeners();
+    } catch (_) {
+      return null;
+    }
+    return syncStatus;
+  }
+
+  Future<SyncStatusInfo?> runSync() async {
+    syncStatus = SyncStatusInfo.fromJson(await api.post('/api/sync/run') as Map<String, dynamic>);
+    notifyListeners();
+    return syncStatus;
+  }
+
+  Future<void> resetSyncHistory() async {
+    await api.post('/api/sync/reset');
+    await refreshSyncStatus();
+  }
+
+  // -------------------------------------------------------------------------
+  // 资源管理器右键菜单
+  // -------------------------------------------------------------------------
+
+  Future<void> refreshShellStatus() async {
+    try {
+      final json = await api.get('/api/shell/status') as Map<String, dynamic>;
+      menuStatus = ShellMenuStatus.fromJson((json['menu'] as Map<String, dynamic>?) ?? const {});
+      syncStatus = SyncStatusInfo.fromJson((json['sync'] as Map<String, dynamic>?) ?? const {});
+      final pending = ShellPending.fromJson((json['pending'] as Map<String, dynamic>?) ?? const {});
+      if (pending.opens.isNotEmpty || pending.uploads.isNotEmpty) {
+        await _handlePending(pending);
+      }
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<ShellMenuStatus> setShellMenu(bool install) async {
+    final json = await api.post('/api/shell/menu', {'install': install}) as Map<String, dynamic>;
+    menuStatus = ShellMenuStatus.fromJson(json);
+    notifyListeners();
+    return menuStatus!;
+  }
+
+  Future<void> _pollShell() async {
+    if (!loggedIn) return;
+    try {
+      final pending = ShellPending.fromJson(await api.get('/api/shell/pending') as Map<String, dynamic>);
+      if (pending.opens.isEmpty && pending.uploads.isEmpty) return;
+      await _handlePending(pending);
+    } catch (_) {}
+  }
+
+  Future<void> _handlePending(ShellPending pending) async {
+    final handledOpens = <String>[];
+    for (final path in pending.opens) {
+      if (!_pendingOpens.contains(path)) _pendingOpens.add(path);
+      handledOpens.add(path);
+    }
+    final handledUploads = <String>[];
+    for (final path in pending.uploads) {
+      handledUploads.add(path);
+      try {
+        await api.post('/api/shell/upload', {'path': path});
+        lastShellMessage = '已开始上传：$path';
+      } catch (e) {
+        lastShellMessage = '上传失败：$e';
+      }
+    }
+    try {
+      await api.post('/api/shell/ack', {'opens': handledOpens, 'uploads': handledUploads});
+    } catch (_) {}
+    if (handledUploads.isNotEmpty) {
+      await refreshTransfers();
+    }
+    if (handledOpens.isNotEmpty || handledUploads.isNotEmpty) {
+      notifyListeners();
+    }
+  }
+
+  /// 取出一个等待打开的本地文件路径（右键菜单「用 CloudLens 打开」）。
+  String? takePendingOpen() {
+    if (_pendingOpens.isEmpty) return null;
+    return _pendingOpens.removeAt(0);
+  }
+
   @override
   void dispose() {
     _transferTimer?.cancel();
     _quotaTimer?.cancel();
+    _shellTimer?.cancel();
     super.dispose();
   }
+}
+
+class DocSaveResult {
+  DocSaveResult({required this.doc, required this.uploaded, this.uploadError});
+  final OfficeDoc doc;
+  final bool uploaded;
+  final String? uploadError;
 }

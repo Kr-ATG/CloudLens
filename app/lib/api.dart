@@ -249,6 +249,127 @@ class UiSettings {
       };
 }
 
+class SyncSettings {
+  SyncSettings({
+    this.enabled = false,
+    this.localDir = '',
+    this.remoteFolder = 'CloudLens 同步',
+    this.intervalSecs = 60,
+  });
+
+  bool enabled;
+  String localDir;
+  String remoteFolder;
+  int intervalSecs;
+
+  factory SyncSettings.fromJson(Map<String, dynamic> json) => SyncSettings(
+        enabled: json['enabled'] ?? false,
+        localDir: json['local_dir'] ?? '',
+        remoteFolder: json['remote_folder'] ?? 'CloudLens 同步',
+        intervalSecs: (json['interval_secs'] as num?)?.toInt() ?? 60,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'enabled': enabled,
+        'local_dir': localDir,
+        'remote_folder': remoteFolder,
+        'interval_secs': intervalSecs,
+      };
+}
+
+class SyncStatusInfo {
+  SyncStatusInfo({
+    required this.running,
+    required this.enabled,
+    required this.busy,
+    required this.localDir,
+    required this.remoteFolder,
+    this.lastRunAt,
+    this.lastError,
+    required this.scanned,
+    required this.uploaded,
+    required this.skipped,
+    required this.failed,
+  });
+
+  final bool running;
+  final bool enabled;
+  final bool busy;
+  final String localDir;
+  final String remoteFolder;
+  final int? lastRunAt;
+  final String? lastError;
+  final int scanned;
+  final int uploaded;
+  final int skipped;
+  final int failed;
+
+  factory SyncStatusInfo.fromJson(Map<String, dynamic> json) => SyncStatusInfo(
+        running: json['running'] ?? false,
+        enabled: json['enabled'] ?? false,
+        busy: json['busy'] ?? false,
+        localDir: json['local_dir'] ?? '',
+        remoteFolder: json['remote_folder'] ?? '',
+        lastRunAt: (json['last_run_at'] as num?)?.toInt(),
+        lastError: json['last_error'] as String?,
+        scanned: (json['scanned'] as num?)?.toInt() ?? 0,
+        uploaded: (json['uploaded'] as num?)?.toInt() ?? 0,
+        skipped: (json['skipped'] as num?)?.toInt() ?? 0,
+        failed: (json['failed'] as num?)?.toInt() ?? 0,
+      );
+}
+
+class ShellMenuStatus {
+  ShellMenuStatus({
+    required this.installed,
+    required this.openInstalled,
+    required this.appRunning,
+    required this.engineExe,
+    required this.appExe,
+    required this.win11Note,
+  });
+
+  final bool installed;
+  final bool openInstalled;
+  final bool appRunning;
+  final String engineExe;
+  final String appExe;
+  final String win11Note;
+
+  factory ShellMenuStatus.fromJson(Map<String, dynamic> json) => ShellMenuStatus(
+        installed: json['installed'] ?? false,
+        openInstalled: json['open_installed'] ?? false,
+        appRunning: json['app_running'] ?? false,
+        engineExe: json['engine_exe'] ?? '',
+        appExe: json['app_exe'] ?? '',
+        win11Note: json['win11_note'] ?? '',
+      );
+}
+
+class ShellPending {
+  ShellPending({required this.opens, required this.uploads});
+  final List<String> opens;
+  final List<String> uploads;
+
+  factory ShellPending.fromJson(Map<String, dynamic> json) => ShellPending(
+        opens: (json['opens'] as List<dynamic>? ?? []).map((e) => e.toString()).toList(),
+        uploads: (json['uploads'] as List<dynamic>? ?? []).map((e) => e.toString()).toList(),
+      );
+}
+
+class ShellStatus {
+  ShellStatus({required this.menu, required this.sync, required this.pending});
+  final ShellMenuStatus menu;
+  final SyncStatusInfo sync;
+  final ShellPending pending;
+
+  factory ShellStatus.fromJson(Map<String, dynamic> json) => ShellStatus(
+        menu: ShellMenuStatus.fromJson((json['menu'] as Map<String, dynamic>?) ?? const {}),
+        sync: SyncStatusInfo.fromJson((json['sync'] as Map<String, dynamic>?) ?? const {}),
+        pending: ShellPending.fromJson((json['pending'] as Map<String, dynamic>?) ?? const {}),
+      );
+}
+
 class AppSettings {
   AppSettings({
     this.clientId = '',
@@ -256,14 +377,17 @@ class AppSettings {
     this.refreshIntervalSecs = 300,
     MountSettings? mount,
     UiSettings? ui,
+    SyncSettings? sync,
   })  : mount = mount ?? MountSettings(),
-        ui = ui ?? UiSettings();
+        ui = ui ?? UiSettings(),
+        sync = sync ?? SyncSettings();
 
   String clientId;
   String clientSecret;
   int refreshIntervalSecs;
   MountSettings mount;
   UiSettings ui;
+  SyncSettings sync;
 
   factory AppSettings.fromJson(Map<String, dynamic> json) => AppSettings(
         clientId: json['client_id'] ?? '',
@@ -271,5 +395,6 @@ class AppSettings {
         refreshIntervalSecs: (json['refresh_interval_secs'] as num?)?.toInt() ?? 300,
         mount: MountSettings.fromJson((json['mount'] as Map<String, dynamic>?) ?? {}),
         ui: UiSettings.fromJson((json['ui'] as Map<String, dynamic>?) ?? {}),
+        sync: SyncSettings.fromJson((json['sync'] as Map<String, dynamic>?) ?? {}),
       );
 }

@@ -114,6 +114,89 @@ impl TransferManager {
         id
     }
 
+    /// 上传一个本地文件或整个文件夹（右键菜单「上传到云盘」使用）。
+    pub fn start_upload_tree(
+        self: &Arc<Self>,
+        client: DriveClient,
+        parent: String,
+        path: PathBuf,
+    ) -> String {
+        let id = uuid::Uuid::new_v4().to_string();
+        let is_dir = path.is_dir();
+        let name = path
+            .file_name()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_else(|| "上传".into());
+        let total = if is_dir {
+            crate::sync::dir_size(&path)
+        } else {
+            std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0)
+        };
+        let transfer = Transfer {
+            id: id.clone(),
+            name: if is_dir {
+                format!("{name}（文件夹）")
+            } else {
+                name
+            },
+            direction: "upload".into(),
+            status: "running".into(),
+            total_bytes: total,
+            done_bytes: 0,
+            speed_bps: 0,
+            error: None,
+            local_path: path.to_string_lossy().to_string(),
+            remote_id: None,
+            created_at: chrono::Utc::now().timestamp(),
+        };
+        self.items.lock().push(transfer);
+
+        let items = self.items.clone();
+        let tid = id.clone();
+        let local = path.clone();
+        std::thread::spawn(move || {
+            let items_cb = items.clone();
+            let tid_cb = tid.clone();
+            let counters = std::sync::Arc::new(parking_lot::Mutex::new((0u64, 0u64, std::time::Instant::now())));
+            let counters_cb = counters.clone();
+            let progress = std::sync::Arc::new(move |delta: u64| {
+                let mut guard = counters_cb.lock();
+                guard.0 = guard.0.saturating_add(delta);
+                let now = std::time::Instant::now();
+                let elapsed = now.duration_since(guard.2).as_secs_f64();
+                let mut speed = 0u64;
+                if elapsed >= 0.25 {
+                    speed = ((guard.0.saturating_sub(guard.1)) as f64 / elapsed) as u64;
+                    guard.1 = guard.0;
+                    guard.2 = now;
+                }
+                let done_total = guard.0;
+                drop(guard);
+                Self::update(&items_cb, &tid_cb, |t| {
+                    t.done_bytes = done_total;
+                    if t.total_bytes < done_total {
+                        t.total_bytes = done_total;
+                    }
+                    if speed > 0 {
+                        t.speed_bps = speed;
+                    }
+                });
+            });
+            let result = crate::sync::upload_tree(client, parent, local, progress);
+            match result {
+                Ok(()) => Self::update(&items, &tid, |t| {
+                    t.status = "done".into();
+                    t.done_bytes = t.total_bytes;
+                }),
+                Err(e) => Self::update(&items, &tid, |t| {
+                    t.status = "error".into();
+                    t.error = Some(format!("{e:#}"));
+                }),
+            }
+        });
+        id
+    }
+
     pub fn start_download(
         self: &Arc<Self>,
         client: DriveClient,

@@ -18,9 +18,16 @@ class EngineManager {
 
   String? get baseUrl => _handle?.baseUrl;
 
+  /// 与 Rust 引擎保持一致：支持 CLOUDLENS_DATA_DIR 覆盖数据目录（便携 / 测试用）。
+  String get _dataDir {
+    final override = Platform.environment['CLOUDLENS_DATA_DIR'];
+    if (override != null && override.trim().isNotEmpty) return override;
+    return '${Platform.environment['APPDATA']}\\CloudLens';
+  }
+
   Future<EngineHandle> ensureStarted() async {
     if (_handle != null) return _handle!;
-    final portFile = File('${Platform.environment['APPDATA']}\\CloudLens\\engine.port');
+    final portFile = File('$_dataDir\\engine.port');
 
     // Reuse an already-running engine (hot restart / dev reload).
     if (await portFile.exists()) {
