@@ -1,12 +1,13 @@
-﻿; CloudLens 云镜 —— Inno Setup 6 安装包脚本
+﻿; CloudLens 云镜 —— Inno Setup 6 安装包脚本（极简向导）
 ;
 ; 由 scripts\build.ps1 调用，不要直接双击编译：
 ;   ISCC.exe /DMyAppVersion=1.0.0 /DWinFspMsi=WinFsp-2.1.25156.msi installer.iss
 ;
+; 向导只保留三步：选择位置 → 安装 → 完成（无欢迎页 / 许可页 / 就绪页 / 任务页）。
 ; 依赖目录结构（由 build.ps1 生成）：
 ;   ..\dist\CloudLens\            应用文件（cloudlens.exe / 引擎 / dll / data）
 ;   ..\dist\CloudLens\installers\ WinFsp 官方 MSI
-;   ..\LICENSE  ..\app\windows\runner\resources\app_icon.ico
+;   installer\wizard-*.bmp        向导插图（单色，取自应用图标）
 
 #ifndef MyAppVersion
   #define MyAppVersion "1.0.0"
@@ -34,22 +35,24 @@ AppUpdatesURL={#MyAppURL}/releases
 DefaultDirName={autopf}\{#MyAppShortName}
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
-DisableWelcomePage=no
-LicenseFile=..\LICENSE
+DisableWelcomePage=yes
+DisableReadyPage=yes
+DisableDirPage=auto
+WizardStyle=modern
+WizardImageFile=installer\wizard-large-100.png,installer\wizard-large-150.png,installer\wizard-large-200.png
+WizardSmallImageFile=installer\wizard-small-100.png,installer\wizard-small-150.png,installer\wizard-small-200.png
 OutputDir=..\dist
 OutputBaseFilename=CloudLens-Setup-{#MyAppVersion}
 SetupIconFile=..\app\windows\runner\resources\app_icon.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 Compression=lzma2/max
 SolidCompression=yes
-WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 PrivilegesRequired=admin
 CloseApplications=yes
 RestartApplications=no
-AllowNoIcons=yes
 VersionInfoVersion={#MyAppVersion}
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription={#MyAppName} 安装程序
@@ -59,9 +62,6 @@ VersionInfoCopyright=MIT License
 [Languages]
 Name: "chinesesimplified"; MessagesFile: "lang\ChineseSimplified.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
-
-[Tasks]
-Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
 Source: "..\dist\CloudLens\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
@@ -75,7 +75,6 @@ Source: "..\dist\CloudLens\installers\{#WinFspMsi}"; DestDir: "{tmp}"; Flags: do
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"
 Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
@@ -117,13 +116,4 @@ begin
            + '但“挂载”功能不可用。' + #13#10#13#10
            + '可以到 https://winfsp.dev/rel/ 下载 2.1 版手动安装，或安装本安装包目录里的 WinFsp MSI，'
            + '装好后重新打开 CloudLens 即可。', mbInformation, MB_OK);
-end;
-
-procedure InitializeWizard;
-begin
-  WizardForm.WelcomeLabel2.Caption :=
-    '即将把 CloudLens 云镜安装到你的电脑。' + #13#10#13#10
-    + 'CloudLens 会读取 Google Drive 的真实配额，并把云盘挂载成 Windows 本地磁盘（默认 X:），'
-    + '资源管理器里就能看到真实的 5 TB 容量。' + #13#10#13#10
-    + '安装程序会检测系统是否已安装 WinFsp 虚拟盘驱动；如果缺失，会自动为你装好（仅在缺失时执行）。';
 end;

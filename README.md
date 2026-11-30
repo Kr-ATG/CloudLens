@@ -10,7 +10,7 @@ CloudLens 是一个 **Flutter + Rust** 的 Windows 桌面应用：Rust 引擎直
 
 | 版本 | 文件 | 说明 |
 | --- | --- | --- |
-| **安装版（推荐）** | `CloudLens-Setup-1.0.0.exe` | 双击安装；系统缺少 WinFsp 虚拟盘驱动时会自动装好，带开始菜单、桌面快捷方式与卸载项 |
+| **安装版（推荐）** | `CloudLens-Setup-1.0.0.exe` | 双击安装，向导只有「选择位置 → 安装 → 完成」三步；系统缺少 WinFsp 虚拟盘驱动时会自动装好，带开始菜单快捷方式与卸载项 |
 | **便携版** | `CloudLens-portable.zip` | 解压即用，不写注册表；挂载前需手动安装包内 `installers\WinFsp-2.1.25156.msi` |
 
 到 [Releases](https://github.com/Kr-ATG/CloudLens/releases/latest) 下载最新版本。系统要求：Windows 10/11 x64。
@@ -160,6 +160,7 @@ CloudLens/
 ├── scripts/build.ps1            # 一键构建 + 打包 + 生成安装程序
 ├── scripts/dev.ps1              # 开发模式
 ├── scripts/installer.iss        # Inno Setup 安装包脚本
+├── scripts/installer/           # 安装向导插图（单色，取自应用图标）
 ├── scripts/lang/                # 安装向导简体中文语言文件
 ├── installers/                  # 第三方离线安装包（WinFsp 官方 MSI）
 └── docs/
