@@ -1,0 +1,341 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../app_state.dart';
+import '../theme.dart';
+import '../widgets/common.dart';
+import 'oauth_setup_page.dart';
+
+class SettingsPage extends StatefulWidget {
+  const SettingsPage({super.key});
+
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  late String _theme;
+  late int _refresh;
+  late String _driveLetter;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final s = context.read<AppState>().settings;
+    _theme = s.ui.theme;
+    _refresh = s.refreshIntervalSecs;
+    _driveLetter = s.mount.driveLetter;
+  }
+
+  Future<void> _importClient() async {
+    final state = context.read<AppState>();
+    try {
+      final id = await state.importOAuthClientFromFile();
+      if (id == null || !mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('OAuth 客户端已导入，正在重新登录…')));
+      await state.startLogin();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+    }
+  }
+
+  Future<void> _save() async {
+    final state = context.read<AppState>();
+    setState(() => _busy = true);
+    try {
+      state.settings.ui.theme = _theme;
+      state.settings.refreshIntervalSecs = _refresh;
+      state.settings.mount.driveLetter = _driveLetter;
+      await state.saveSettings(state.settings);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('设置已保存')));
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('保存失败：$e')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(30, 54, 30, 34),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Text('设置', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: -0.4)),
+              const Spacer(),
+              FilledButton.icon(
+                onPressed: _busy ? null : () => _save(),
+                icon: _busy
+                    ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    : const Icon(Icons.save_outlined, size: 17),
+                label: const Text('保存设置'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 22),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  children: [
+                    _oauthCard(context, state),                    const SizedBox(height: 16),
+                    _accountsCard(context, state),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  children: [
+                    _generalCard(context),
+                    const SizedBox(height: 16),
+                    _aboutCard(context, state),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _oauthCard(BuildContext context, AppState state) {
+    return PanelCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SectionHeader(title: 'Google 账号', subtitle: '点击登录会弹出 Google 登录窗口，登录后自动获取账号信息与配额'),
+          const SizedBox(height: 20),
+          Text(
+            '不需要填写 OAuth 客户端 ID 或密钥，CloudLens 已内置登录配置。支持添加多个 Google 账号，登录后自动切换到新账号。',
+            style: TextStyle(fontSize: 12.5, height: 1.6, color: Theme.of(context).colorScheme.onSurface.withOpacity(0.55)),
+          ),
+          const SizedBox(height: 18),
+          if (state.settings.clientId.isEmpty)
+            FilledButton.icon(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const OAuthSetupPage()),
+              ),
+              icon: const Icon(Icons.menu_book_outlined, size: 17),
+              label: const Text('打开 OAuth 配置教程'),
+            )
+          else
+            FilledButton.icon(
+              onPressed: state.authBusy ? null : () => state.startLogin(),
+              icon: const Icon(Icons.login_rounded, size: 17),
+              label: Text(state.authBusy ? '等待 Google 授权…' : (state.loggedIn ? '登录另一个账号' : '登录 Google 账号')),
+            ),
+          const SizedBox(height: 8),
+          TextButton.icon(
+            onPressed: _importClient,
+            icon: const Icon(Icons.upload_file_outlined, size: 16),
+            label: const Text('导入 client_secret.json'),
+          ),
+          TextButton.icon(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const OAuthSetupPage()),
+            ),
+            icon: const Icon(Icons.menu_book_outlined, size: 16),
+            label: const Text('查看 OAuth 配置教程'),
+          ),
+          if (state.auth?.state == 'error') ...[
+            const SizedBox(height: 10),
+            Text(state.auth!.message ?? '授权失败', style: const TextStyle(fontSize: 12, color: kDanger)),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _accountsCard(BuildContext context, AppState state) {
+    return PanelCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SectionHeader(title: '已连接账号', subtitle: '令牌保存在 Windows 凭据管理器'),
+          const SizedBox(height: 16),
+          if (state.accounts.isEmpty)
+            Text('还没有账号，点击上方「登录 Google 账号」即可。',
+                style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurface.withOpacity(0.5)))
+          else
+            for (final account in state.accounts) ...[
+              Container(
+                padding: const EdgeInsets.all(12),
+                margin: const EdgeInsets.only(bottom: 10),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest.withOpacity(0.35),
+                  borderRadius: BorderRadius.circular(11),
+                  border: Border.all(
+                    color: account.id == state.activeAccount ? kAccent.withOpacity(0.45) : Theme.of(context).colorScheme.outline.withOpacity(0.5),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 15,
+                      backgroundColor: kAccent.withOpacity(0.15),
+                      backgroundImage: account.picture != null ? NetworkImage(account.picture!) : null,
+                      child: account.picture == null
+                          ? Text(account.name.isNotEmpty ? account.name.characters.first.toUpperCase() : 'G',
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: kAccent))
+                          : null,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(account.name, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                          Text(account.email, style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurface.withOpacity(0.45))),
+                        ],
+                      ),
+                    ),
+                    if (account.id == state.activeAccount)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                        decoration: BoxDecoration(color: kSuccess.withOpacity(0.12), borderRadius: BorderRadius.circular(5)),
+                        child: const Text('当前', style: TextStyle(fontSize: 10.5, color: kSuccess)),
+                      )
+                    else
+                      TextButton(onPressed: () => state.switchAccount(account.id), child: const Text('切换')),
+                    IconButton(
+                      tooltip: '移除账号',
+                      onPressed: () async {
+                        final ok = await showDialog<bool>(
+                          context: context,
+                          builder: (context) => AlertDialog(
+                            title: const Text('移除账号'),
+                            content: Text('确定移除 ${account.email} 吗？本机保存的登录凭据会被删除。'),
+                            actions: [
+                              TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('取消')),
+                              FilledButton(
+                                style: FilledButton.styleFrom(backgroundColor: kDanger),
+                                onPressed: () => Navigator.pop(context, true),
+                                child: const Text('移除'),
+                              ),
+                            ],
+                          ),
+                        );
+                        if (ok == true) await state.removeAccount(account.id);
+                      },
+                      icon: Icon(Icons.delete_outline, size: 17, color: Theme.of(context).colorScheme.onSurface.withOpacity(0.4)),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+        ],
+      ),
+    );
+  }
+
+  Widget _generalCard(BuildContext context) {
+    return PanelCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SectionHeader(title: '通用', subtitle: '外观、刷新频率与默认挂载盘符'),
+          const SizedBox(height: 20),
+          _label(context, '主题'),
+          DropdownButtonFormField<String>(
+            initialValue: _theme,
+            items: const [
+              DropdownMenuItem(value: 'dark', child: Text('深色')),
+              DropdownMenuItem(value: 'light', child: Text('浅色')),
+              DropdownMenuItem(value: 'system', child: Text('跟随系统')),
+            ],
+            onChanged: (v) => setState(() => _theme = v ?? 'dark'),
+          ),
+          const SizedBox(height: 16),
+          _label(context, '配额刷新间隔'),
+          DropdownButtonFormField<int>(
+            initialValue: _refresh,
+            items: const [
+              DropdownMenuItem(value: 60, child: Text('1 分钟')),
+              DropdownMenuItem(value: 300, child: Text('5 分钟')),
+              DropdownMenuItem(value: 900, child: Text('15 分钟')),
+              DropdownMenuItem(value: 1800, child: Text('30 分钟')),
+            ],
+            onChanged: (v) => setState(() => _refresh = v ?? 300),
+          ),
+          const SizedBox(height: 16),
+          _label(context, '默认挂载盘符'),
+          DropdownButtonFormField<String>(
+            initialValue: _driveLetter,
+            items: const [
+              'X:', 'Y:', 'Z:', 'W:', 'V:', 'U:', 'T:', 'S:'
+            ].map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(),
+            onChanged: (v) => setState(() => _driveLetter = v ?? 'X:'),
+          ),
+          const SizedBox(height: 14),
+          Text('提示：请避开 Google Drive 官方客户端占用的 G: 盘符。',
+              style: TextStyle(fontSize: 11.5, color: Theme.of(context).colorScheme.onSurface.withOpacity(0.45))),
+        ],
+      ),
+    );
+  }
+
+  Widget _aboutCard(BuildContext context, AppState state) {
+    final dataDir = '${Platform.environment['APPDATA']}\\CloudLens';
+    return PanelCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SectionHeader(title: '关于 CloudLens'),
+          const SizedBox(height: 16),
+          _row(context, '版本', '0.1.0'),
+          _row(context, 'Rust 引擎', '本地 127.0.0.1'),
+          _row(context, 'WinFsp', state.winfspInstalled ? '已安装' : '未安装'),
+          _row(context, '当前账号', state.currentAccount?.email ?? '未登录'),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              OutlinedButton.icon(
+                onPressed: () => Process.start('explorer.exe', [dataDir]),
+                icon: const Icon(Icons.folder_outlined, size: 16),
+                label: const Text('打开数据目录'),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: () => Process.start('notepad.exe', ['$dataDir\\engine.log']),
+                icon: const Icon(Icons.receipt_long_outlined, size: 16),
+                label: const Text('查看引擎日志'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _label(BuildContext context, String text) => Padding(
+        padding: const EdgeInsets.only(bottom: 7),
+        child: Text(text, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+      );
+
+  Widget _row(BuildContext context, String k, String v) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 9),
+      child: Row(
+        children: [
+          Text(k, style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurface.withOpacity(0.5))),
+          const Spacer(),
+          Text(v, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500)),
+        ],
+      ),
+    );
+  }
+}

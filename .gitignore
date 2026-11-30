@@ -1,0 +1,13 @@
+# Build outputs
+app/build/
+engine/target/
+dist/
+
+# Local temp
+_tmp/
+*.log
+
+# IDE
+.idea/
+.vscode/
+*.iml
