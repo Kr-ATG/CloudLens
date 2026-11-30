@@ -1,6 +1,7 @@
 # Build outputs
 app/build/
 engine/target/
+installer/target/
 dist/
 
 # Local temp

@@ -15,6 +15,12 @@
 #ifndef WinFspMsi
   #define WinFspMsi "WinFsp-2.1.25156.msi"
 #endif
+#ifndef OutputDir
+  #define OutputDir "..\dist"
+#endif
+#ifndef OutputBaseName
+  #define OutputBaseName "CloudLens-Setup-{#MyAppVersion}"
+#endif
 
 #define MyAppName "CloudLens 云镜"
 #define MyAppShortName "CloudLens"
@@ -41,8 +47,8 @@ DisableDirPage=auto
 WizardStyle=modern
 WizardImageFile=installer\wizard-large-100.png,installer\wizard-large-150.png,installer\wizard-large-200.png
 WizardSmallImageFile=installer\wizard-small-100.png,installer\wizard-small-150.png,installer\wizard-small-200.png
-OutputDir=..\dist
-OutputBaseFilename=CloudLens-Setup-{#MyAppVersion}
+OutputDir={#OutputDir}
+OutputBaseFilename={#OutputBaseName}
 SetupIconFile=..\app\windows\runner\resources\app_icon.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 Compression=lzma2/max

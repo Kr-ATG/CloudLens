@@ -10,7 +10,7 @@ CloudLens 是一个 **Flutter + Rust** 的 Windows 桌面应用：Rust 引擎直
 
 | 版本 | 文件 | 说明 |
 | --- | --- | --- |
-| **安装版（推荐）** | `CloudLens-Setup-1.0.0.exe` | 双击安装，向导只有「选择位置 → 安装 → 完成」三步；系统缺少 WinFsp 虚拟盘驱动时会自动装好，带开始菜单快捷方式与卸载项 |
+| **安装版（推荐）** | `CloudLens-Setup-1.0.1.exe` | 无边框极简界面：图标 + 安装位置 + 一个「安装」按钮，没有向导页；系统缺少 WinFsp 虚拟盘驱动时会自动装好，带开始菜单快捷方式与卸载项 |
 | **便携版** | `CloudLens-portable.zip` | 解压即用，不写注册表；挂载前需手动安装包内 `installers\WinFsp-2.1.25156.msi` |
 
 到 [Releases](https://github.com/Kr-ATG/CloudLens/releases/latest) 下载最新版本。系统要求：Windows 10/11 x64。
@@ -97,7 +97,9 @@ powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 
 - `dist\CloudLens\`：可直接运行的便携目录（`cloudlens.exe` + `cloudlens-engine.exe` + `winfsp-x64.dll` + 离线 WinFsp 安装包）
 - `dist\CloudLens-portable.zip`：便携压缩包
-- `dist\CloudLens-Setup-1.0.0.exe`：单文件安装程序（需要 Inno Setup 6；没装时用 `-SkipInstaller` 跳过）
+- `dist\CloudLens-Setup-1.0.1.exe`：单文件安装程序（外壳由 Rust 编译，内嵌 Inno 静默安装包；需要 Inno Setup 6 + Rust）
+
+安装程序分两层：`scripts/installer.iss` 负责真正的文件复制、快捷方式、卸载项与 WinFsp 安装，`installer/`（Rust）只负责那个无边框的极简界面，运行时把内层包解到临时目录并用 `/VERYSILENT` 调用。
 
 没有安装 Inno Setup 时可以只构建便携版：
 
@@ -159,9 +161,10 @@ CloudLens/
 │   └── examples/mount_probe.rs  # WinFsp 最小挂载验证程序
 ├── scripts/build.ps1            # 一键构建 + 打包 + 生成安装程序
 ├── scripts/dev.ps1              # 开发模式
-├── scripts/installer.iss        # Inno Setup 安装包脚本
-├── scripts/installer/           # 安装向导插图（单色，取自应用图标）
+├── scripts/installer.iss        # 内层安装包脚本（Inno Setup，由外壳静默调用）
+├── scripts/installer/           # 旧版向导插图（保留备用）
 ├── scripts/lang/                # 安装向导简体中文语言文件
+├── installer/                   # 安装器外壳（Rust + 自绘无边框界面）
 ├── installers/                  # 第三方离线安装包（WinFsp 官方 MSI）
 └── docs/
 ```

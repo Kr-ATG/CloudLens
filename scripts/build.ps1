@@ -144,20 +144,37 @@ if (Test-Path $zip) { Remove-Item $zip -Force }
 Compress-Archive -Path $dist -DestinationPath $zip -CompressionLevel Optimal
 
 if (-not $SkipInstaller) {
-    Write-Host '==> 生成安装程序' -ForegroundColor Cyan
     if (-not $msi) { throw '缺少 installers\WinFsp-*.msi，无法生成安装程序。' }
 
     $iscc = Find-Iscc
     if (-not $iscc) {
         Write-Warning '没有找到 Inno Setup 6（ISCC.exe），跳过安装程序。安装：winget install JRSoftware.InnoSetup'
     } else {
+        # 内层安装包：真正的文件/快捷方式/卸载逻辑，运行时由外壳静默调用
+        Write-Host '==> 编译内层安装包（Inno Setup）' -ForegroundColor Cyan
+        $innerDir = Join-Path $root 'dist\_inner'
+        if (Test-Path $innerDir) { Remove-Item $innerDir -Recurse -Force }
+        New-Item -ItemType Directory -Force -Path $innerDir | Out-Null
         $isccArgs = @(
             "/DMyAppVersion=$version",
             "/DWinFspMsi=`"$($msi.Name)`"",
+            "/DOutputDir=`"$innerDir`"",
+            '/DOutputBaseName=CloudLens-Setup-inner',
             (Join-Path $PSScriptRoot 'installer.iss')
         )
         & $iscc @isccArgs
-        if ($LASTEXITCODE -ne 0) { throw "安装程序编译失败（exit $LASTEXITCODE）" }
+        if ($LASTEXITCODE -ne 0) { throw "内层安装包编译失败（exit $LASTEXITCODE）" }
+
+        # 外壳：无边框自绘界面，把内层安装包嵌进 exe
+        Write-Host '==> 编译安装器外壳（Rust）' -ForegroundColor Cyan
+        $innerExe = Join-Path $innerDir 'CloudLens-Setup-inner.exe'
+        $installerCmd = 'call "{0}" >nul && set "CLOUDLENS_INNER_SETUP={1}" && set "CLOUDLENS_VERSION={2}" && "{3}" build --release --manifest-path "{4}"' -f $vcvars, $innerExe, $version, $cargo, (Join-Path $root 'installer\Cargo.toml')
+        cmd /d /s /c $installerCmd
+        if ($LASTEXITCODE -ne 0) { throw "安装器外壳编译失败（exit $LASTEXITCODE）" }
+
+        $setup = Join-Path $root "dist\CloudLens-Setup-$version.exe"
+        if (Test-Path $setup) { Remove-Item $setup -Force }
+        Copy-Item (Join-Path $root 'installer\target\release\cloudlens-setup.exe') $setup -Force
     }
 }
 
