@@ -2,6 +2,8 @@
 
 > 让 Windows 资源管理器显示 Google Drive 的**真实容量**（5 TB），而不是本地磁盘的 475 GB。
 
+仓库地址：<https://github.com/Kr-ATG/CloudLens>
+
 CloudLens 是一个 **Flutter + Rust** 的 Windows 桌面应用：Rust 引擎直连 Google Drive API 读取真实配额，并通过 **WinFsp** 把云盘挂载成本地盘；Flutter 负责仪表盘、文件管理、传输队列和设置界面。
 
 ![CloudLens 仪表盘](docs/screenshot-dashboard.png)
