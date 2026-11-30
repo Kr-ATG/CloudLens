@@ -1,4 +1,4 @@
-# CloudLens 开发模式：构建 debug 引擎并启动 Flutter
+﻿# CloudLens 开发模式：构建 debug 引擎并启动 Flutter
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $flutter = 'C:\AI\DevTools\flutter\bin\flutter.bat'

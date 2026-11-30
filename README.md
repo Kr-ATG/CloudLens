@@ -6,6 +6,15 @@
 
 CloudLens 是一个 **Flutter + Rust** 的 Windows 桌面应用：Rust 引擎直连 Google Drive API 读取真实配额，并通过 **WinFsp** 把云盘挂载成本地盘；Flutter 负责仪表盘、文件管理、传输队列和设置界面。
 
+## 下载安装
+
+| 版本 | 文件 | 说明 |
+| --- | --- | --- |
+| **安装版（推荐）** | `CloudLens-Setup-1.0.0.exe` | 双击安装；系统缺少 WinFsp 虚拟盘驱动时会自动装好，带开始菜单、桌面快捷方式与卸载项 |
+| **便携版** | `CloudLens-portable.zip` | 解压即用，不写注册表；挂载前需手动安装包内 `installers\WinFsp-2.1.25156.msi` |
+
+到 [Releases](https://github.com/Kr-ATG/CloudLens/releases/latest) 下载最新版本。系统要求：Windows 10/11 x64。
+
 ![CloudLens 仪表盘](docs/screenshot-dashboard.png)
 
 ## 为什么需要它
@@ -66,7 +75,8 @@ CloudLens 自己实现 `GetVolumeInfo`，把 Google Drive API 返回的 `storage
 | Rust | stable，`x86_64-pc-windows-msvc` |
 | Visual Studio Build Tools | 2022，勾选「使用 C++ 的桌面开发」 |
 | LLVM | 任意较新版本（`winfsp-sys` 的 bindgen 需要 `libclang.dll`） |
-| WinFsp | **2.1.x**（与 `winfsp` crate 2.1 匹配；2.2 未验证） |
+| WinFsp | **2.1.x**（挂载功能需要；安装版会自动安装，源码构建时从 `installers\` 的官方 MSI 解包 DLL） |
+| Inno Setup | 6.x（可选，用于生成 `CloudLens-Setup-*.exe` 安装程序） |
 
 本机已验证的工具链版本：Flutter 3.50.1、Rust 1.100.1、VS Build Tools 17.14、LLVM 23.1、WinFsp 2.1.25156。
 
@@ -85,8 +95,15 @@ powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 
 产物：
 
-- `dist\CloudLens\`：可直接运行的便携目录（`cloudlens.exe` + `cloudlens-engine.exe` + `winfsp-x64.dll`）
-- `dist\CloudLens-portable.zip`：压缩包
+- `dist\CloudLens\`：可直接运行的便携目录（`cloudlens.exe` + `cloudlens-engine.exe` + `winfsp-x64.dll` + 离线 WinFsp 安装包）
+- `dist\CloudLens-portable.zip`：便携压缩包
+- `dist\CloudLens-Setup-1.0.0.exe`：单文件安装程序（需要 Inno Setup 6；没装时用 `-SkipInstaller` 跳过）
+
+没有安装 Inno Setup 时可以只构建便携版：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -SkipInstaller
+```
 
 开发调试：
 
@@ -140,8 +157,11 @@ CloudLens/
 │   │   ├── transfers.rs         # 传输队列
 │   │   └── config.rs            # 设置与数据目录
 │   └── examples/mount_probe.rs  # WinFsp 最小挂载验证程序
-├── scripts/build.ps1            # 一键构建 + 打包
+├── scripts/build.ps1            # 一键构建 + 打包 + 生成安装程序
 ├── scripts/dev.ps1              # 开发模式
+├── scripts/installer.iss        # Inno Setup 安装包脚本
+├── scripts/lang/                # 安装向导简体中文语言文件
+├── installers/                  # 第三方离线安装包（WinFsp 官方 MSI）
 └── docs/
 ```
 
@@ -187,6 +207,12 @@ CloudLens/
 - 应用只监听 `127.0.0.1`，不开放局域网端口。
 - 代码中不包含 GitHub / OpenAI / AWS token、私钥、用户密码等敏感凭据；构建产物也不包含个人信息。
 - `client_secret.json` 只是 OAuth 应用标识，不是你的 Google 账号密码；请只在本地使用，不要上传到公开仓库。
+
+## 第三方组件
+
+- **WinFsp 2.1.25156**（GPLv3 + FLOSS 例外）：Windows 文件系统代理驱动，提供虚拟盘能力。安装包内附带的是官方未修改的 MSI，只在系统缺少驱动时安装；源码与许可见 <https://github.com/winfsp/winfsp>、<https://winfsp.dev/>。
+- **Inno Setup 6**：只在构建阶段用于生成安装程序，不随产物分发。
+- **安装向导简体中文语言文件**：来自 [kira-96/Inno-Setup-Chinese-Simplified-Translation](https://github.com/kira-96/Inno-Setup-Chinese-Simplified-Translation)，放在 `scripts/lang/`。
 
 ## License
 

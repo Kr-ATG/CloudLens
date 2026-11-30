@@ -1,5 +1,15 @@
-# CloudLens 构建脚本
-# 需要：Visual Studio Build Tools（C++ 工作负载）、Rust stable、Flutter 3.50+、LLVM、WinFsp 2.1
+﻿# CloudLens 构建脚本
+# 需要：Visual Studio Build Tools（C++ 桌面开发）、Rust stable（x86_64-pc-windows-msvc）、Flutter 3.50+、LLVM
+# 可选：WinFsp 2.1（已安装则直接取 winfsp-x64.dll；未安装则从 installers\ 里的官方 MSI 解包）
+#       Inno Setup 6（生成单文件安装程序 CloudLens-Setup-<版本>.exe）
+#
+# 用法：
+#   powershell -ExecutionPolicy Bypass -File scripts\build.ps1
+#   powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -SkipInstaller
+param(
+    [switch]$SkipInstaller
+)
+
 $ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $PSScriptRoot
@@ -18,6 +28,54 @@ function Find-Flutter {
     throw '找不到 Flutter SDK，请先安装 Flutter 3.50+ 或修改本脚本中的路径。'
 }
 
+function Find-Iscc {
+    $candidates = @(
+        "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe",
+        "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+        "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+    )
+    foreach ($path in $candidates) {
+        if (Test-Path $path) { return $path }
+    }
+    $cmd = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+    return $null
+}
+
+function Get-AppVersion {
+    param([string]$Pubspec)
+    $match = [regex]::Match((Get-Content $Pubspec -Raw), '(?m)^version:\s*([0-9]+\.[0-9]+\.[0-9]+)')
+    if (-not $match.Success) { throw "无法从 $Pubspec 读取 version。" }
+    return $match.Groups[1].Value
+}
+
+# 取 winfsp-x64.dll：优先用已安装的 WinFsp，否则从官方 MSI 管理安装解包
+function Resolve-WinFspDll {
+    param([string]$MsiPath, [string]$ScratchDir)
+
+    $installed = Join-Path ${env:ProgramFiles(x86)} 'WinFsp\bin\winfsp-x64.dll'
+    if (Test-Path $installed) {
+        Write-Host "    使用已安装的 WinFsp：$installed"
+        return $installed
+    }
+
+    if (-not $MsiPath) {
+        throw '本机没有安装 WinFsp，installers\ 里也找不到 WinFsp-*.msi，无法打包 winfsp-x64.dll。'
+    }
+
+    Write-Host "    从 MSI 解包 winfsp-x64.dll：$MsiPath"
+    if (Test-Path $ScratchDir) { Remove-Item $ScratchDir -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $ScratchDir | Out-Null
+
+    $proc = Start-Process msiexec.exe -ArgumentList @('/a', "`"$MsiPath`"", '/qn', "TARGETDIR=`"$ScratchDir`"") -Wait -PassThru
+    if ($proc.ExitCode -ne 0) { throw "WinFsp MSI 解包失败（msiexec exit $($proc.ExitCode)）。" }
+
+    $dll = Get-ChildItem $ScratchDir -Recurse -Filter 'winfsp-x64.dll' |
+        Sort-Object Length -Descending | Select-Object -First 1
+    if (-not $dll) { throw '解包后没有找到 winfsp-x64.dll。' }
+    return $dll.FullName
+}
+
 $flutter = Find-Flutter
 $cargo = Join-Path $env:USERPROFILE '.cargo\bin\cargo.exe'
 if (-not (Test-Path $cargo)) { throw '找不到 cargo，请先安装 Rust stable（x86_64-pc-windows-msvc）。' }
@@ -33,6 +91,13 @@ if (-not (Test-Path (Join-Path $libclang 'libclang.dll'))) {
     throw '找不到 libclang.dll，请安装 LLVM（winget install LLVM.LLVM），或修改脚本中的 LIBCLANG_PATH。'
 }
 
+$version = Get-AppVersion (Join-Path $root 'app\pubspec.yaml')
+Write-Host "==> CloudLens $version" -ForegroundColor Cyan
+
+$installerDir = Join-Path $root 'installers'
+$msi = Get-ChildItem $installerDir -Filter 'WinFsp-*.msi' -ErrorAction SilentlyContinue |
+    Sort-Object Name -Descending | Select-Object -First 1
+
 Write-Host '==> 构建 Rust 引擎（release）' -ForegroundColor Cyan
 $engineCmd = 'call "{0}" >nul && set "LIBCLANG_PATH={1}" && "{2}" build --release --manifest-path "{3}"' -f $vcvars, $libclang, $cargo, (Join-Path $root 'engine\Cargo.toml')
 cmd /d /s /c $engineCmd
@@ -47,22 +112,56 @@ try {
     Pop-Location
 }
 
+Write-Host '==> 组装便携目录' -ForegroundColor Cyan
 $release = Join-Path $root 'app\build\windows\x64\runner\Release'
 $engineExe = Join-Path $root 'engine\target\release\cloudlens-engine.exe'
-Copy-Item $engineExe $release -Force
-
-$winfspDll = Join-Path ${env:ProgramFiles(x86)} 'WinFsp\bin\winfsp-x64.dll'
-if (-not (Test-Path $winfspDll)) { throw '找不到 winfsp-x64.dll，请先安装 WinFsp 2.1。' }
-Copy-Item $winfspDll $release -Force
-
 $dist = Join-Path $root 'dist\CloudLens'
+
 if (Test-Path $dist) { Remove-Item $dist -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
 Copy-Item (Join-Path $release '*') $dist -Recurse -Force
+Copy-Item $engineExe $dist -Force
 
+$winfspDll = Resolve-WinFspDll -MsiPath ($(if ($msi) { $msi.FullName } else { $null })) -ScratchDir (Join-Path $root '_tmp\winfsp-extract')
+Copy-Item $winfspDll $dist -Force
+
+Copy-Item (Join-Path $root 'README.md') $dist -Force
+Copy-Item (Join-Path $root 'LICENSE') $dist -Force
+Copy-Item (Join-Path $root 'docs') (Join-Path $dist 'docs') -Recurse -Force
+
+if ($msi) {
+    $distInstallers = Join-Path $dist 'installers'
+    New-Item -ItemType Directory -Force -Path $distInstallers | Out-Null
+    Copy-Item $msi.FullName $distInstallers -Force
+} else {
+    Write-Warning 'installers\ 里没有 WinFsp MSI，便携包不会附带离线驱动安装包。'
+}
+
+Write-Host '==> 生成便携压缩包' -ForegroundColor Cyan
 $zip = Join-Path $root 'dist\CloudLens-portable.zip'
 if (Test-Path $zip) { Remove-Item $zip -Force }
-Compress-Archive -Path (Join-Path $dist '*') -DestinationPath $zip
+# 连目录一起压缩：解压后得到 CloudLens\ 文件夹，而不是把一堆文件撒在当前目录
+Compress-Archive -Path $dist -DestinationPath $zip -CompressionLevel Optimal
+
+if (-not $SkipInstaller) {
+    Write-Host '==> 生成安装程序' -ForegroundColor Cyan
+    if (-not $msi) { throw '缺少 installers\WinFsp-*.msi，无法生成安装程序。' }
+
+    $iscc = Find-Iscc
+    if (-not $iscc) {
+        Write-Warning '没有找到 Inno Setup 6（ISCC.exe），跳过安装程序。安装：winget install JRSoftware.InnoSetup'
+    } else {
+        $isccArgs = @(
+            "/DMyAppVersion=$version",
+            "/DWinFspMsi=`"$($msi.Name)`"",
+            (Join-Path $PSScriptRoot 'installer.iss')
+        )
+        & $iscc @isccArgs
+        if ($LASTEXITCODE -ne 0) { throw "安装程序编译失败（exit $LASTEXITCODE）" }
+    }
+}
 
 Write-Host "==> 完成：$dist" -ForegroundColor Green
 Write-Host "    便携包：$zip" -ForegroundColor Green
+$setup = Join-Path $root "dist\CloudLens-Setup-$version.exe"
+if (Test-Path $setup) { Write-Host "    安装包：$setup" -ForegroundColor Green }
