@@ -18,15 +18,12 @@ use windows_sys::Win32::Graphics::GdiPlus::{
     GdipDeletePath, GdipFillPath, GdipSetSmoothingMode, GpBrush, GpGraphics, GpPath, GpSolidFill,
     SmoothingModeAntiAlias,
 };
-use windows_sys::Win32::System::Com::{CoInitializeEx, CoTaskMemFree, COINIT_APARTMENTTHREADED};
+use windows_sys::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ};
 use windows_sys::Win32::UI::HiDpi::GetDpiForSystem;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     ReleaseCapture, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT, VK_ESCAPE,
-};
-use windows_sys::Win32::UI::Shell::{
-    SHBrowseForFolderW, SHGetPathFromIDListW, BIF_NEWDIALOGSTYLE, BIF_RETURNONLYFSDIRS, BROWSEINFOW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
@@ -519,34 +516,31 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
     }
 }
 
+
 unsafe fn browse_folder(hwnd: HWND) -> Option<String> {
-    let mut display = [0u16; 260];
-    let title = to_wide("选择安装位置");
-    let bi = BROWSEINFOW {
-        hwndOwner: hwnd,
-        pidlRoot: std::ptr::null_mut(),
-        pszDisplayName: display.as_mut_ptr(),
-        lpszTitle: title.as_ptr(),
-        ulFlags: BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE,
-        lpfn: None,
-        lParam: 0,
-        iImage: 0,
+    use windows::core::HSTRING;
+    use windows::Win32::Foundation::HWND as WinHWND;
+    use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
+    use windows::Win32::UI::Shell::{
+        FileOpenDialog, IFileOpenDialog, FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS, SIGDN_FILESYSPATH,
     };
-    let pidl = SHBrowseForFolderW(&bi);
-    if pidl.is_null() {
-        return None;
+
+    let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+    dialog.SetOptions(FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM).ok()?;
+    dialog.SetTitle(&HSTRING::from("选择安装位置")).ok()?;
+    if dialog.Show(WinHWND(hwnd)).is_err() {
+        return None; // 用户取消
     }
-    let mut path = [0u16; 260];
-    let ok = SHGetPathFromIDListW(pidl, path.as_mut_ptr());
-    CoTaskMemFree(pidl as *const c_void);
-    if ok == 0 {
-        return None;
+    let item = dialog.GetResult().ok()?;
+    let pw = item.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+    let path = pw.to_string().ok();
+    windows_sys::Win32::System::Com::CoTaskMemFree(pw.0 as *const c_void);
+    let path = path?;
+    if path.trim().is_empty() {
+        None
+    } else {
+        Some(path.trim_end_matches(['\\', '/']).to_string())
     }
-    let len = path.iter().position(|&c| c == 0).unwrap_or(0);
-    if len == 0 {
-        return None;
-    }
-    Some(String::from_utf16_lossy(&path[..len]))
 }
 
 fn default_dir() -> String {

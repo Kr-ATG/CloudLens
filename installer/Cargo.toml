@@ -1,6 +1,6 @@
 [package]
 name = "cloudlens-setup"
-version = "1.0.1"
+version = "1.0.2"
 edition = "2021"
 publish = false
 
@@ -9,6 +9,7 @@ name = "cloudlens-setup"
 path = "src/main.rs"
 
 [dependencies]
+windows = { version = "0.58", features = ["Win32_Foundation", "Win32_System_Com", "Win32_UI_Shell"] }
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
