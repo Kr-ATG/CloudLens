@@ -18,7 +18,7 @@
     <DisplayName>CloudLens 云镜</DisplayName>
     <PublisherDisplayName>Kr-ATG</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
-    <Description>Google Drive 真实配额、Office 文档编辑与自动同步</Description>
+    <Description>Google Drive 真实配额、Google 官方文档编辑器（含 Gemini）与自动同步</Description>
   </Properties>
 
   <Dependencies>

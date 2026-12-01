@@ -90,7 +90,7 @@ CloudLens 云镜把 Google Drive 带到 Windows 桌面：
 
 • 真实容量：显示 Google 账号的真实总容量、已用和剩余空间，而不是本地缓存磁盘大小。
 • 文件管理：浏览、搜索、上传、下载、新建文件夹、重命名、移到回收站。
-• Google 官方编辑器：文档页直接新建 Google 文档 / 表格 / 演示文稿，内嵌 WebView2 打开 docs.google.com 官方编辑器，自带 Gemini AI；文件页双击 Google 原生文档也能直接打开。
+• Google 官方编辑器：在「文件」页的「新建」菜单直接新建 Google 文档 / 表格 / 演示文稿，内嵌 WebView2 打开 docs.google.com 官方编辑器，自带 Gemini AI；文件页双击 Google 原生文档也能直接打开。
 • Windows 右键菜单：一个「CloudLens 云镜」子菜单，包含「上传到 CloudLens 云盘」和「设置为自动同步」。
 • 自动同步：指定本地文件夹，新增或修改的文件自动镜像上传到云端同名文件夹。
 • 托盘与通知：关闭窗口隐藏到托盘，上传完成有桌面通知和提示音。

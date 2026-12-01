@@ -4,6 +4,7 @@ use parking_lot::Mutex;
 use reqwest::blocking::{Client, Response};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::{Read, Write};
 use std::path::Path;
@@ -94,6 +95,137 @@ impl From<&DriveEntry> for FileItem {
             icon_link: e.icon_link.clone(),
         }
     }
+}
+
+/// 一条 Google Drive 权限（用于分享弹窗展示）。
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct SharePermission {
+    pub id: String,
+    /// anyone / user / group / domain
+    pub kind: String,
+    /// reader / commenter / writer
+    pub role: String,
+    pub email: Option<String>,
+    pub name: Option<String>,
+    pub domain: Option<String>,
+    pub allow_file_discovery: bool,
+}
+
+/// 文件 / 文件夹的分享链接与访问状态。
+#[derive(Debug, Clone, Serialize)]
+pub struct ShareInfo {
+    pub id: String,
+    pub name: String,
+    pub link: String,
+    pub is_folder: bool,
+    /// 是否已开启「任何拥有链接的人」访问。
+    pub anyone: bool,
+    /// anyone 权限的角色（reader / commenter / writer）。
+    pub role: Option<String>,
+    pub can_share: bool,
+    pub permissions: Vec<SharePermission>,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct ShareMeta {
+    #[serde(default)]
+    id: String,
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    mime_type: Option<String>,
+    #[serde(default)]
+    web_view_link: Option<String>,
+    #[serde(default)]
+    capabilities: Option<ShareCapabilities>,
+    #[serde(default)]
+    permissions: Option<Vec<DrivePermission>>,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct ShareCapabilities {
+    #[serde(default)]
+    can_share: Option<bool>,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct DrivePermission {
+    #[serde(default)]
+    id: String,
+    #[serde(rename = "type", default)]
+    kind: String,
+    #[serde(default)]
+    role: String,
+    #[serde(default)]
+    email_address: Option<String>,
+    #[serde(default)]
+    display_name: Option<String>,
+    #[serde(default)]
+    domain: Option<String>,
+    #[serde(default)]
+    allow_file_discovery: Option<bool>,
+    #[serde(default)]
+    deleted: Option<bool>,
+}
+
+impl ShareInfo {
+    fn from_meta(file_id: &str, meta: ShareMeta) -> Self {
+        let mime = meta.mime_type.as_deref().unwrap_or_default();
+        let link = meta
+            .web_view_link
+            .clone()
+            .filter(|value| !value.is_empty())
+            .unwrap_or_else(|| google_web_link(file_id, mime));
+        let permissions: Vec<SharePermission> = meta
+            .permissions
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|permission| permission.deleted != Some(true))
+            .map(|permission| SharePermission {
+                id: permission.id,
+                kind: permission.kind,
+                role: permission.role,
+                email: permission.email_address,
+                name: permission.display_name,
+                domain: permission.domain,
+                allow_file_discovery: permission.allow_file_discovery.unwrap_or(false),
+            })
+            .collect();
+        let anyone = permissions
+            .iter()
+            .find(|permission| permission.kind == "anyone");
+        Self {
+            id: if meta.id.is_empty() {
+                file_id.to_string()
+            } else {
+                meta.id
+            },
+            name: meta.name,
+            link,
+            is_folder: mime == "application/vnd.google-apps.folder",
+            anyone: anyone.is_some(),
+            role: anyone.map(|permission| permission.role.clone()),
+            can_share: meta
+                .capabilities
+                .and_then(|capabilities| capabilities.can_share)
+                .unwrap_or(true),
+            permissions,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+struct DemoShareState {
+    enabled: bool,
+    role: String,
+}
+
+fn demo_shares() -> &'static Mutex<HashMap<String, DemoShareState>> {
+    static SHARES: OnceLock<Mutex<HashMap<String, DemoShareState>>> = OnceLock::new();
+    SHARES.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
 #[derive(Clone)]
@@ -369,6 +501,141 @@ impl DriveClient {
         self.json(self.http()?.get(url))
     }
 
+    /// 读取文件 / 文件夹的分享链接、「任何拥有链接的人」访问状态与权限列表。
+    pub fn share_info(&self, file_id: &str) -> Result<ShareInfo> {
+        if self.demo {
+            let entry = demo_all().into_iter().find(|item| item.id == file_id);
+            let name = entry
+                .as_ref()
+                .map(|item| item.name.clone())
+                .unwrap_or_else(|| "演示文件".to_string());
+            let mime = entry
+                .as_ref()
+                .and_then(|item| item.mime_type.clone())
+                .unwrap_or_else(|| "application/octet-stream".to_string());
+            let state = demo_shares().lock().get(file_id).cloned();
+            let (anyone, role) = state
+                .map(|state| {
+                    (
+                        state.enabled,
+                        if state.enabled { Some(state.role) } else { None },
+                    )
+                })
+                .unwrap_or((false, None));
+            return Ok(ShareInfo {
+                id: file_id.to_string(),
+                name,
+                link: google_web_link(file_id, &mime),
+                is_folder: mime == "application/vnd.google-apps.folder",
+                anyone,
+                role,
+                can_share: true,
+                permissions: vec![],
+            });
+        }
+        let url = format!(
+            "{DRIVE_API}/files/{}?supportsAllDrives=true&fields=id,name,mimeType,webViewLink,capabilities(canShare),permissions(id,type,role,emailAddress,displayName,domain,allowFileDiscovery,deleted)",
+            urlencoding::encode(file_id)
+        );
+        let meta: ShareMeta = self.json(self.http()?.get(url))?;
+        Ok(ShareInfo::from_meta(file_id, meta))
+    }
+
+    /// 开启 / 关闭「任何拥有链接的人」访问，并返回最新的分享信息。
+    ///
+    /// `role` 支持 reader（查看）、commenter（评论，仅文件）、writer（编辑）。
+    pub fn set_link_sharing(&self, file_id: &str, enabled: bool, role: &str) -> Result<ShareInfo> {
+        let role = match role {
+            "reader" | "commenter" | "writer" => role,
+            _ => "reader",
+        };
+        if self.demo {
+            demo_shares().lock().insert(
+                file_id.to_string(),
+                DemoShareState {
+                    enabled,
+                    role: role.to_string(),
+                },
+            );
+            return self.share_info(file_id);
+        }
+
+        let current = self.share_info(file_id)?;
+        if !current.can_share {
+            bail!("当前账号没有修改此文件分享设置的权限");
+        }
+        let anyone: Vec<&SharePermission> = current
+            .permissions
+            .iter()
+            .filter(|permission| permission.kind == "anyone")
+            .collect();
+
+        if enabled {
+            if let Some(existing) = anyone.first() {
+                if existing.role != role {
+                    let url = format!(
+                        "{DRIVE_API}/files/{}/permissions/{}?supportsAllDrives=true&fields=id,type,role",
+                        urlencoding::encode(file_id),
+                        urlencoding::encode(&existing.id)
+                    );
+                    let resp = self.send(
+                        self.http()?
+                            .patch(url)
+                            .json(&json!({ "role": role })),
+                    )?;
+                    let status = resp.status();
+                    if !status.is_success() {
+                        let text = resp.text().unwrap_or_default();
+                        bail!("更新分享权限失败（{status}）：{text}");
+                    }
+                }
+                // 理论上只会有一条 anyone 权限；若历史数据里有多条，清掉多余的。
+                for extra in anyone.iter().skip(1) {
+                    self.delete_permission(file_id, &extra.id)?;
+                }
+            } else {
+                let url = format!(
+                    "{DRIVE_API}/files/{}/permissions?supportsAllDrives=true&fields=id,type,role",
+                    urlencoding::encode(file_id)
+                );
+                let resp = self.send(
+                    self.http()?
+                        .post(url)
+                        .json(&json!({
+                            "type": "anyone",
+                            "role": role,
+                            "allowFileDiscovery": false
+                        })),
+                )?;
+                let status = resp.status();
+                if !status.is_success() {
+                    let text = resp.text().unwrap_or_default();
+                    bail!("创建分享链接失败（{status}）：{text}");
+                }
+            }
+        } else {
+            for permission in &anyone {
+                self.delete_permission(file_id, &permission.id)?;
+            }
+        }
+        self.share_info(file_id)
+    }
+
+    fn delete_permission(&self, file_id: &str, permission_id: &str) -> Result<()> {
+        let url = format!(
+            "{DRIVE_API}/files/{}/permissions/{}?supportsAllDrives=true",
+            urlencoding::encode(file_id),
+            urlencoding::encode(permission_id)
+        );
+        let resp = self.send(self.http()?.delete(url))?;
+        let status = resp.status();
+        if !status.is_success() && status != reqwest::StatusCode::NOT_FOUND {
+            let text = resp.text().unwrap_or_default();
+            bail!("取消分享链接失败（{status}）：{text}");
+        }
+        Ok(())
+    }
+
     pub fn find_child(&self, parent: &str, name: &str) -> Result<Option<DriveEntry>> {
         let q = format!(
             "name = '{}' and '{}' in parents and trashed = false",
@@ -435,7 +702,7 @@ impl DriveClient {
         self.json(self.http()?.post(url).json(&body))
     }
 
-    /// 上传本地 Office 文件并转换成 Google 原生格式（中间文件会被移到回收站）。
+    /// 上传本地文件并转换成 Google 原生格式（中间文件会被移到回收站）。
     pub fn convert_local(&self, parent: &str, src: &Path, mime: &str) -> Result<DriveEntry> {
         let uploaded = self.upload_from(parent, src, |_, _| {})?;
         let result = self.copy_as_google(&uploaded.id, mime);

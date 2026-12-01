@@ -2,7 +2,6 @@ use crate::auth::{AuthStatus, TokenStore};
 use crate::config::{self, Account, Settings};
 use crate::google::DriveClient;
 use crate::mount::MountManager;
-use crate::office::OfficeManager;
 use crate::sync::SyncManager;
 use crate::transfers::TransferManager;
 use anyhow::{bail, Result};
@@ -19,7 +18,6 @@ pub struct Inner {
     pub auth: Mutex<AuthStatus>,
     pub mounts: Mutex<MountManager>,
     pub transfers: Arc<TransferManager>,
-    pub office: Arc<OfficeManager>,
     pub sync: Arc<SyncManager>,
 }
 
@@ -35,7 +33,6 @@ impl AppState {
                 auth: Mutex::new(AuthStatus::Idle),
                 mounts: Mutex::new(MountManager::new()),
                 transfers: TransferManager::new(),
-                office: OfficeManager::shared(),
                 sync: Arc::new(SyncManager::new()),
             }),
         })
@@ -125,10 +122,6 @@ impl AppState {
 
     pub fn transfers(&self) -> &Arc<TransferManager> {
         &self.inner.transfers
-    }
-
-    pub fn office(&self) -> &Arc<OfficeManager> {
-        &self.inner.office
     }
 
     pub fn sync(&self) -> &Arc<SyncManager> {

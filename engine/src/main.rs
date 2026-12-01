@@ -6,7 +6,6 @@ mod config;
 mod google;
 mod mount;
 mod notify;
-mod office;
 mod shell;
 mod state;
 mod sync;
@@ -76,7 +75,6 @@ fn handle_shell_cli() -> Option<i32> {
     let rest: Vec<String> = args[idx + 1..].to_vec();
     let path = rest.first().cloned().unwrap_or_default();
     let result = match flag.as_str() {
-        "--shell-open" => shell::cli_open(&path),
         "--shell-upload" => shell::cli_upload(&rest),
         "--shell-sync" => shell::cli_sync(&path),
         "--shell-install" => shell::cli_install_menu(),

@@ -9,11 +9,8 @@ use std::time::Instant;
 
 const WND_CLASS: &str = "CloudLensTrayMenuWnd";
 const MENU_W: i32 = 252;
-const MENU_H: i32 = 316;
 const HEADER_H: i32 = 58;
 const ROW_H: i32 = 40;
-const ROW_COUNT: usize = 6;
-const QUIT_TOP: i32 = 266;
 
 static OPEN_MENU: AtomicIsize = AtomicIsize::new(0);
 static REGISTERED: OnceLock<()> = OnceLock::new();
@@ -126,6 +123,22 @@ fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
+fn quit_top(row_count: usize) -> i32 {
+    HEADER_H + row_count.saturating_sub(1) as i32 * ROW_H + 8
+}
+
+fn menu_height(row_count: usize) -> i32 {
+    quit_top(row_count) + ROW_H + 10
+}
+
+fn row_top(index: usize, row_count: usize) -> i32 {
+    if index + 1 < row_count {
+        HEADER_H + index as i32 * ROW_H
+    } else {
+        quit_top(row_count)
+    }
+}
+
 /// 右键托盘时调用；如果菜单已经打开则收起。
 pub fn show(owner: isize) {
     unsafe {
@@ -163,15 +176,21 @@ pub fn show(owner: isize) {
                 danger: false,
             },
             Item {
-                action: "docs",
-                label: "打开文档".to_string(),
-                glyph: 0xE8A5,
+                action: "files",
+                label: "打开文件".to_string(),
+                glyph: 0xE8B7,
                 danger: false,
             },
             Item {
                 action: "transfers",
                 label: "传输中心".to_string(),
                 glyph: 0xE8AB,
+                danger: false,
+            },
+            Item {
+                action: "drive",
+                label: "打开云端硬盘".to_string(),
+                glyph: 0xE774,
                 danger: false,
             },
             Item {
@@ -187,6 +206,18 @@ pub fn show(owner: isize) {
                 danger: false,
             },
             Item {
+                action: "share_app",
+                label: "复制应用分享链接".to_string(),
+                glyph: 0xE72D,
+                danger: false,
+            },
+            Item {
+                action: "settings",
+                label: "打开设置".to_string(),
+                glyph: 0xE713,
+                danger: false,
+            },
+            Item {
                 action: "quit",
                 label: "退出 CloudLens".to_string(),
                 glyph: 0xE7E8,
@@ -194,6 +225,8 @@ pub fn show(owner: isize) {
             },
         ];
 
+        let row_count = items.len();
+        let menu_h = menu_height(row_count);
         let mut work = Rect {
             left: 0,
             top: 0,
@@ -209,7 +242,7 @@ pub fn show(owner: isize) {
         let mut cursor = Point { x: 0, y: 0 };
         GetCursorPos(&mut cursor);
         let x = (cursor.x - MENU_W + 12).clamp(work.left + 8, (work.right - MENU_W - 8).max(work.left + 8));
-        let y = (cursor.y - MENU_H - 12).clamp(work.top + 8, (work.bottom - MENU_H - 8).max(work.top + 8));
+        let y = (cursor.y - menu_h - 12).clamp(work.top + 8, (work.bottom - menu_h - 8).max(work.top + 8));
 
         let class_name = wide(WND_CLASS);
         let title = wide("CloudLens");
@@ -221,7 +254,7 @@ pub fn show(owner: isize) {
             x,
             y,
             MENU_W,
-            MENU_H,
+            menu_h,
             0,
             0,
             instance,
@@ -240,7 +273,7 @@ pub fn show(owner: isize) {
             alpha: 0,
         });
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, Box::into_raw(state) as isize);
-        let region = CreateRoundRectRgn(0, 0, MENU_W + 1, MENU_H + 1, 16, 16);
+        let region = CreateRoundRectRgn(0, 0, MENU_W + 1, menu_h + 1, 16, 16);
         SetWindowRgn(hwnd, region, 1);
         SetLayeredWindowAttributes(hwnd, 0, 0, LWA_ALPHA);
         SetTimer(hwnd, 1, 16, 0);
@@ -280,7 +313,7 @@ unsafe extern "system" fn wnd_proc(hwnd: isize, msg: u32, wp: usize, lp: isize) 
                 let x = (lp & 0xFFFF) as i32;
                 let y = ((lp >> 16) & 0xFFFF) as i32;
                 if let Some(state) = state_mut(hwnd) {
-                    let next = hit_test(y);
+                    let next = hit_test(y, state.items.len());
                     if state.hover != next {
                         state.hover = next;
                         InvalidateRect(hwnd, std::ptr::null(), 0);
@@ -291,8 +324,8 @@ unsafe extern "system" fn wnd_proc(hwnd: isize, msg: u32, wp: usize, lp: isize) 
             }
             WM_LBUTTONUP => {
                 let y = ((lp >> 16) & 0xFFFF) as i32;
-                if let Some(index) = hit_test(y) {
-                    if let Some(state) = state_mut(hwnd) {
+                if let Some(state) = state_mut(hwnd) {
+                    if let Some(index) = hit_test(y, state.items.len()) {
                         let action = state.items[index].action;
                         crate::tray::perform_action(action);
                     }
@@ -316,15 +349,17 @@ unsafe extern "system" fn wnd_proc(hwnd: isize, msg: u32, wp: usize, lp: isize) 
                             return 0;
                         }
                         VK_UP => {
+                            let row_count = state.items.len();
                             state.hover = Some(match state.hover {
-                                Some(0) | None => ROW_COUNT - 1,
+                                Some(0) | None => row_count.saturating_sub(1),
                                 Some(index) => index - 1,
                             });
                             InvalidateRect(hwnd, std::ptr::null(), 0);
                         }
                         VK_DOWN => {
+                            let row_count = state.items.len();
                             state.hover = Some(match state.hover {
-                                Some(index) if index + 1 < ROW_COUNT => index + 1,
+                                Some(index) if index + 1 < row_count => index + 1,
                                 _ => 0,
                             });
                             InvalidateRect(hwnd, std::ptr::null(), 0);
@@ -384,20 +419,17 @@ fn state_ref(hwnd: isize) -> Option<&'static MenuState> {
     }
 }
 
-fn row_top(index: usize) -> i32 {
-    if index < 5 {
-        HEADER_H + index as i32 * ROW_H
-    } else {
-        QUIT_TOP
+fn hit_test(y: i32, row_count: usize) -> Option<usize> {
+    if row_count < 2 {
+        return None;
     }
-}
-
-fn hit_test(y: i32) -> Option<usize> {
-    if y >= HEADER_H && y < HEADER_H + 5 * ROW_H {
+    let regular_rows = (row_count - 1) as i32;
+    if y >= HEADER_H && y < HEADER_H + regular_rows * ROW_H {
         return Some(((y - HEADER_H) / ROW_H) as usize);
     }
-    if y >= QUIT_TOP && y < QUIT_TOP + ROW_H {
-        return Some(5);
+    let quit = quit_top(row_count);
+    if y >= quit && y < quit + ROW_H {
+        return Some(row_count - 1);
     }
     None
 }
@@ -413,7 +445,7 @@ fn paint(hwnd: isize) {
             left: 0,
             top: 0,
             right: MENU_W,
-            bottom: MENU_H,
+            bottom: 0,
         };
         GetClientRect(hwnd, &mut client);
         let width = client.right;
@@ -493,11 +525,13 @@ fn paint(hwnd: isize) {
             bottom: HEADER_H,
         };
         FillRect(mem, &divider, line);
+        let row_count = state.map(|s| s.items.len()).unwrap_or(2);
+        let quit = quit_top(row_count);
         let quit_divider = Rect {
             left: 16,
-            top: QUIT_TOP - 5,
+            top: quit - 5,
             right: width - 16,
-            bottom: QUIT_TOP - 4,
+            bottom: quit - 4,
         };
         FillRect(mem, &quit_divider, line);
         DeleteObject(line);
@@ -505,7 +539,7 @@ fn paint(hwnd: isize) {
         // 菜单项
         if let Some(state) = state {
             for (index, item) in state.items.iter().enumerate() {
-            let top = row_top(index);
+            let top = row_top(index, row_count);
             let hovered = state.hover == Some(index);
             if hovered {
                 let brush = CreateSolidBrush(rgb(32, 32, 38));

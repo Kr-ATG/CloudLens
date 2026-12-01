@@ -2,7 +2,7 @@
 //!
 //! 托盘跑在 Rust 引擎里（不是 Flutter 插件），所以即使主窗口被隐藏到托盘，
 //! 图标和菜单依然可用。菜单里的「显示 / 隐藏 / 立即同步」直接由引擎处理，
-//! 「打开文档 / 传输中心 / 退出」会放进队列，由 Flutter 每秒轮询后执行。
+//! 「传输中心 / 退出」会放进队列，由 Flutter 每秒轮询后执行。
 
 use crate::state::AppState;
 use parking_lot::Mutex;
@@ -20,6 +20,8 @@ const NIM_DELETE: u32 = 2;
 const NIF_MESSAGE: u32 = 0x1;
 const NIF_ICON: u32 = 0x2;
 const NIF_TIP: u32 = 0x4;
+const GMEM_MOVEABLE: u32 = 0x0002;
+const CF_UNICODETEXT: u32 = 13;
 
 static ACTIONS: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
 
@@ -65,7 +67,46 @@ pub(crate) fn perform_action(action: &str) {
                 });
             }
         }
+        // 打开 Google Drive 网页版。
+        "drive" => {
+            let _ = crate::shell::open_external_url("https://drive.google.com/drive/my-drive");
+        }
+        // 复制 CloudLens 自己的下载 / 分享链接。
+        "share_app" => {
+            copy_to_clipboard("https://github.com/Kr-ATG/CloudLens/releases/latest");
+            crate::notify::info(
+                "分享链接已复制",
+                "CloudLens 云镜 · 下载与介绍页",
+                "粘贴到聊天窗口即可分享",
+            );
+        }
         other => push_action(other),
+    }
+}
+
+/// 把文本写入 Windows 剪贴板（托盘菜单「复制应用分享链接」用）。
+fn copy_to_clipboard(text: &str) {
+    unsafe {
+        if OpenClipboard(0) == 0 {
+            return;
+        }
+        let _ = EmptyClipboard();
+        let text = wide(text);
+        let bytes = text.len() * std::mem::size_of::<u16>();
+        let handle = GlobalAlloc(GMEM_MOVEABLE, bytes);
+        if handle != 0 {
+            let ptr = GlobalLock(handle);
+            if !ptr.is_null() {
+                std::ptr::copy_nonoverlapping(text.as_ptr() as *const u8, ptr as *mut u8, bytes);
+                let _ = GlobalUnlock(handle);
+                if SetClipboardData(CF_UNICODETEXT, handle) == 0 {
+                    let _ = GlobalFree(handle);
+                }
+            } else {
+                let _ = GlobalFree(handle);
+            }
+        }
+        let _ = CloseClipboard();
     }
 }
 
@@ -348,6 +389,18 @@ unsafe extern "system" {
     fn LoadCursorW(instance: isize, name: *const u16) -> isize;
     fn LoadIconW(instance: isize, name: *const u16) -> isize;
     fn DestroyIcon(icon: isize) -> i32;
+    fn OpenClipboard(owner: isize) -> i32;
+    fn EmptyClipboard() -> i32;
+    fn SetClipboardData(format: u32, data: isize) -> isize;
+    fn CloseClipboard() -> i32;
+}
+
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn GlobalAlloc(flags: u32, bytes: usize) -> isize;
+    fn GlobalLock(handle: isize) -> *mut std::ffi::c_void;
+    fn GlobalUnlock(handle: isize) -> i32;
+    fn GlobalFree(handle: isize) -> isize;
 }
 
 #[link(name = "shell32")]

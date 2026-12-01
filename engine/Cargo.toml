@@ -19,7 +19,6 @@ keyring = { version = "3", features = ["windows-native"] }
 mime_guess = "2"
 open = "5"
 parking_lot = "0.12"
-quick-xml = "0.38"
 rand = "0.9"
 reqwest = { version = "0.12", features = ["json", "stream", "blocking"] }
 serde = { version = "1", features = ["derive"] }
@@ -37,4 +36,3 @@ uuid = { version = "1", features = ["v4", "serde"] }
 winfsp = "0.13"
 winfsp-sys = "0.12"
 winreg = "0.55"
-zip = { version = "2.4", default-features = false, features = ["deflate"] }

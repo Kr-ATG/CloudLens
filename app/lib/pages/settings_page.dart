@@ -498,7 +498,7 @@ class _SettingsPageState extends State<SettingsPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SectionHeader(title: '资源管理器右键菜单', subtitle: '在 Windows 里右键文件 / 文件夹，直接上传或用 CloudLens 打开'),
+          const SectionHeader(title: '资源管理器右键菜单', subtitle: '在 Windows 里右键文件 / 文件夹，直接上传或设置为自动同步'),
           const SizedBox(height: 14),
           Row(
             children: [

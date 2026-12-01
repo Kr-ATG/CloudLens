@@ -1,10 +1,10 @@
 # CloudLens 云镜
 
-> 让 Windows 资源管理器显示 Google Drive 的**真实容量**（5 TB），并直接编辑云端 Office 文档。
+> 让 Windows 资源管理器显示 Google Drive 的**真实容量**（5 TB），并用 Google 官方编辑器直接编辑云端文档。
 
 仓库地址：<https://github.com/Kr-ATG/CloudLens>
 
-CloudLens 是一个 **Flutter + Rust** 的 Windows 桌面应用：Rust 引擎直连 Google Drive API 读取真实配额，并通过 **WinFsp** 把云盘挂载成本地盘；Flutter 负责仪表盘、文件管理、传输队列和设置界面。1.1 起内置 **Word / Excel / PPT 编辑器**、**Windows 右键菜单**和**本地文件夹自动同步**；1.2 增加 **MSIX 安装包**、**Win11 新版右键菜单**、**自绘托盘菜单**、**上传完成桌面通知**与自动刷新；1.2.4 起文档默认用内嵌 **WebView2** 打开 **Google 官方编辑器（含 Gemini）**。
+CloudLens 是一个 **Flutter + Rust** 的 Windows 桌面应用：Rust 引擎直连 Google Drive API 读取真实配额，并通过 **WinFsp** 把云盘挂载成本地盘；Flutter 负责仪表盘、文件管理、传输队列和设置界面。1.1 起内置 **Windows 右键菜单**和**本地文件夹自动同步**；1.2 增加 **MSIX 安装包**、**Win11 新版右键菜单**、**自绘托盘菜单**、**上传完成桌面通知**与自动刷新；1.2.4 起文档用内嵌 **WebView2** 打开 **Google 官方编辑器（含 Gemini）**。
 
 ## 下载安装
 
@@ -26,17 +26,14 @@ CloudLens 自己实现 `GetVolumeInfo`，把 Google Drive API 返回的 `storage
 
 - **真实配额仪表盘**：总容量、已用、可用、回收站占用、使用率环图，支持自动刷新。
 - **WinFsp 虚拟盘**：选择盘符（X: / Y: / Z: …）挂载，资源管理器显示真实总容量与剩余空间；支持浏览目录、打开/复制文件，按需流式读取。
-- **文件管理**：目录浏览、面包屑、全盘搜索、新建文件夹、重命名、移到回收站、在网页打开、上传/下载、上传整个文件夹。
-- **文档编辑（新）**：默认用 Google 官方编辑器（见下）；本地 Office 文件也可以用内置 Word / Excel / PPT 编辑器离线编辑 `.docx` / `.xlsx` / `.pptx`：
-  - Word：标题 / 正文 / 列表 / 引用 / 表格，加粗、斜体、下划线、字号、颜色、对齐；
-  - Excel：单元格编辑、公式栏、多工作表（新建 / 重命名 / 复制 / 删除）、行列增删、列宽；
-  - PPT：幻灯片列表、16:9 预览、文本框编辑、项目符号与缩进、复制 / 删除 / 上下移动幻灯片。
+- **文件管理**：目录浏览、面包屑、全盘搜索、新建文件夹、重命名、移到回收站、在网页打开、上传/下载、上传整个文件夹，以及**分享链接**（复制链接、浏览器打开、访问权限设置）。
+- **分享链接（新）**：文件 / 文件夹的「⋮」菜单和底部操作栏都可以打开分享弹窗；支持把链接复制给朋友、直接用浏览器打开，并在「仅受邀用户 / 任何拥有链接的人可查看 / 可评论 / 可编辑」之间切换。概览页「访问分享链接」可以查看别人分享给你的云端文件。
 - **Windows 右键菜单（新）**：一个 MSIX 包。Win11 新版菜单里是 **「CloudLens 云镜」子菜单**（和 QQ 的「通过QQ发送到」一样），展开后两条：
   - **上传到 CloudLens 云盘**（文件 / 文件夹 / 多选）
   - **设置为自动同步**（把所在文件夹设为自动同步目录并开启同步）
   - 安装版 / 便携版：两个动词直接注册在 HKCU，Win11 的「显示更多选项」（`Shift + 右键`）里显示两条。
-- **Google 官方编辑器（新）**：文档页默认新建 **Google 文档 / 表格 / 演示文稿**，用内嵌 **WebView2** 打开 `docs.google.com` 官方编辑器，自带 **Gemini AI**；文件页双击 Google 原生文档也会在应用内打开。首次使用需在编辑器里登录一次 Google（与 CloudLens 的 OAuth 是两套会话）；Office 文件可以「用 Google 文档打开（转换）」。
-- **托盘与自绘菜单（新）**：引擎常驻托盘图标；右键托盘弹出**自绘深色圆角菜单**（显示 / 隐藏、打开文档、传输中心、立即同步、退出），支持鼠标悬停、方向键 + 回车、Esc 关闭。点窗口关闭按钮默认隐藏到托盘，从托盘菜单真正退出。
+- **Google 官方编辑器（新）**：在「文件」页的「新建」菜单里新建 **Google 文档 / 表格 / 演示文稿**，用内嵌 **WebView2** 打开 `docs.google.com` 官方编辑器，自带 **Gemini AI**；文件页双击 Google 原生文档也会在应用内打开。首次使用需在编辑器里登录一次 Google（与 CloudLens 的 OAuth 是两套会话）；Office 文件可以右键「用 Google 文档打开（转换）」。
+- **托盘与自绘菜单（新）**：引擎常驻托盘图标；右键托盘弹出**自绘深色圆角菜单**（显示 / 隐藏、打开文件、传输中心、打开云端硬盘、开启 / 关闭自动同步、立即同步、复制应用分享链接、打开设置、退出），支持鼠标悬停、方向键 + 回车、Esc 关闭。点窗口关闭按钮默认隐藏到托盘，从托盘菜单真正退出。
 - **上传完成通知（新）**：上传结束（成功或失败）时在右下角弹出**自绘通知小窗**（非系统 Toast），显示文件名、大小与状态，点击回到主界面；可单独开关通知与提示音。
 - **自动刷新（新）**：文件列表在传输完成、切回「文件」页或每隔几秒自动静默刷新，不再需要手动点刷新按钮；传输页也实时更新。
 - **自动同步（新）**：指定一个本地文件夹（默认 `%USERPROFILE%\CloudLens`），引擎按设定的间隔扫描，新增或修改的文件自动镜像上传到云端同名文件夹；文档保存时也会自动同步回 Google Drive。概览页有「自动同步」卡片（状态 + 开关 + 设置入口），托盘菜单也可以一键开启/关闭。
@@ -58,7 +55,8 @@ CloudLens 自己实现 `GetVolumeInfo`，把 Google Drive API 返回的 `storage
 ```
 ┌──────────────────────────────────────┐
 │ Flutter (Windows)                    │
-│  Dashboard / Files / Docs / Transfers│
+│  Dashboard / Files / Transfers /     │
+│  Mount / Settings                    │
 │  http://127.0.0.1:47653              │
 └─────────────┬────────────────────────┘
               │ JSON REST（本机回环）
@@ -67,7 +65,6 @@ CloudLens 自己实现 `GetVolumeInfo`，把 Google Drive API 返回的 `storage
 │  · Google OAuth 2.0 + PKCE           │
 │  · Drive API v3 客户端                │
 │  · 配额 / 文件 / 上传下载              │
-│  · Office 读写（docx/xlsx/pptx）       │
 │  · 自动同步（本地 → 云端镜像）          │
 │  · 右键菜单注册 / 命令行入口            │
 │  · WinFsp 文件系统（DriveFs）          │
@@ -78,10 +75,9 @@ CloudLens 自己实现 `GetVolumeInfo`，把 Google Drive API 返回的 `storage
 
 - 前端：Flutter 3.50 / Material 3，纯 Dart UI。
 - 后端：Rust 2024 edition，`axum` HTTP 服务、`reqwest` Google API、`winfsp` 文件系统。
-- 文档：Rust 侧直接读写 OOXML zip 包（`zip` + `quick-xml`），只重写被编辑的 XML 部件，保留样式表、主题、母版和图片。
-- 进程模型：Flutter 启动 `cloudlens-engine.exe` 作为 sidecar（控制台窗口在 release 构建中隐藏），通过 `%APPDATA%\CloudLens\engine.port` 发现端口；右键菜单直接调用 `cloudlens-engine.exe --shell-open/--shell-upload/--shell-sync`。
-- 数据目录：`%APPDATA%\CloudLens\`（设置、日志、端口文件、文档缓存、同步记录）。令牌在 Windows 凭据管理器，服务名 `CloudLens`。
-- 本地工作区：`%USERPROFILE%\CloudLens`（默认同步目录），新建文档保存在 `%USERPROFILE%\CloudLens\文档`。
+- 进程模型：Flutter 启动 `cloudlens-engine.exe` 作为 sidecar（控制台窗口在 release 构建中隐藏），通过 `%APPDATA%\CloudLens\engine.port` 发现端口；右键菜单直接调用 `cloudlens-engine.exe --shell-upload/--shell-sync`。
+- 数据目录：`%APPDATA%\CloudLens\`（设置、日志、端口文件、同步记录）。令牌在 Windows 凭据管理器，服务名 `CloudLens`。
+- 本地工作区：`%USERPROFILE%\CloudLens`（默认同步目录）。
 
 ## 环境要求
 
@@ -154,11 +150,12 @@ powershell -ExecutionPolicy Bypass -File scripts\dev.ps1
 2. 进入「挂载」页，选择一个空闲盘符（默认 X:，避开官方客户端的 G:），点「挂载到 X:」。
 3. 打开「此电脑」，X: 的容量条会显示 5 TB；可以浏览文件夹、打开/复制文件。
 4. 上传/下载/删除等写操作在「文件」页完成（当前虚拟盘为只读）。
-5. 进入「文档」页新建 Google 文档 / 表格 / 演示文稿，首次在编辑器里登录 Google；也可以打开本地 Office 文件用内置编辑器离线编辑。
-6. 右键文件 / 文件夹：「上传到 CloudLens 云盘」直接上传；「设置为自动同步」把所在文件夹设为自动同步目录（MSIX 新版菜单里是「上传到」，自动同步在「显示更多选项」/ 托盘菜单）。
-7. 到「设置 → 自动同步到云盘」选择本地文件夹并开启，CloudLens 会按间隔把新增/修改的文件镜像上传到云端。
-8. 关闭窗口会隐藏到托盘；右键托盘图标打开自绘菜单，可显示主界面、打开文档、查看传输、立即同步或退出。
-9. 上传完成时右下角会弹出通知并播放提示音，可在「设置 → 通用」里单独关闭。
+5. 在「文件」页的「新建」菜单里新建 Google 文档 / 表格 / 演示文稿，首次在编辑器里登录 Google；Office 文件可在「文件」页右键选择「用 Google 文档打开（转换）」。
+6. 在「文件」页点文件 / 文件夹右侧的「⋮」→「分享链接…」，或在底部操作栏点「分享」：可复制链接、在浏览器打开，并设置「任何拥有链接的人」是查看、评论还是编辑。
+7. 右键文件 / 文件夹：「上传到 CloudLens 云盘」直接上传；「设置为自动同步」把所在文件夹设为自动同步目录（MSIX 新版菜单里是「上传到」，自动同步在「显示更多选项」/ 托盘菜单）。
+8. 到「设置 → 自动同步到云盘」选择本地文件夹并开启，CloudLens 会按间隔把新增/修改的文件镜像上传到云端。
+9. 关闭窗口会隐藏到托盘；右键托盘图标打开自绘菜单，可显示主界面、打开文件、查看传输、打开云端硬盘、立即同步、复制应用分享链接、打开设置或退出。
+10. 上传完成时右下角会弹出通知并播放提示音，可在「设置 → 通用」里单独关闭。概览页「访问分享链接」可以直接打开 Google Drive 的「与我共享」页面。
 
 > Windows 11 的新版右键菜单只接受带 MSIX 包标识的应用扩展。CloudLens 的 MSIX 版通过清单注册 `IExplorerCommand`，所以菜单项直接出现在新版菜单里；安装版 / 便携版没有包标识，菜单项会出现在「显示更多选项」里（`Shift + 右键` 可直接展开）——这是系统限制，WinRAR / 7-Zip 等桌面程序同样如此。
 
@@ -172,9 +169,8 @@ CloudLens/
 │   │   ├── api.dart             # 引擎 REST 客户端与模型
 │   │   ├── app_state.dart       # 全局状态（Provider）
 │   │   ├── engine_manager.dart  # sidecar 启动与端口发现
-│   │   ├── models/office.dart   # Word / Excel / PPT 数据模型
-│   │   ├── pages/               # 概览/文件/文档/传输/挂载/设置/引导/编辑器
-│   │   └── widgets/             # 通用组件 + Word/Excel/PPT 编辑器
+│   │   ├── pages/               # 概览/文件/传输/挂载/设置/引导/Google 编辑器
+│   │   └── widgets/             # 通用组件、窗口框架
 │   └── windows/
 ├── engine/                      # Rust 引擎
 │   ├── src/
@@ -182,7 +178,6 @@ CloudLens/
 │   │   ├── api.rs               # REST 路由
 │   │   ├── auth.rs              # Google OAuth PKCE + 令牌存储
 │   │   ├── google.rs            # Drive API 客户端（配额/文件/上传下载）
-│   │   ├── office/              # OOXML 读写（docx / xlsx / pptx）
 │   │   ├── sync.rs              # 本地 → 云端自动同步
 │   │   ├── shell.rs             # Windows 右键菜单注册 / 待处理队列
 │   │   ├── tray.rs              # 托盘图标 / 动作队列
@@ -191,8 +186,7 @@ CloudLens/
 │   │   ├── mount/               # WinFsp 虚拟盘
 │   │   ├── transfers.rs         # 传输队列
 │   │   └── config.rs            # 设置与数据目录
-│   ├── assets/templates/        # 新建文档使用的空白 Office 模板
-│   └── examples/                # mount_probe / office_probe 自检程序
+│   └── examples/                # mount_probe 自检程序
 ├── shell_ext/                   # Win11 新版右键菜单 COM 扩展（C++）
 ├── msix/                        # MSIX 清单与磁贴图标
 ├── scripts/build.ps1            # 一键构建 + 打包 + 生成安装程序
@@ -220,6 +214,8 @@ CloudLens/
 | POST | `/api/files/folder` | 新建文件夹 |
 | POST | `/api/files/{id}/rename` | 重命名 |
 | POST | `/api/files/{id}/trash` | 移到回收站 |
+| GET | `/api/files/{id}/share` | 读取分享链接与访问权限 |
+| POST | `/api/files/{id}/share` | 开启 / 关闭链接分享（可设置查看 / 评论 / 编辑） |
 | POST | `/api/transfers/upload` | 上传本地文件 |
 | POST | `/api/transfers/upload-tree` | 递归上传文件夹 |
 | POST | `/api/transfers/download` | 下载云端文件 |
@@ -227,25 +223,16 @@ CloudLens/
 | GET | `/api/mount` | 挂载状态 |
 | POST | `/api/mount/start` | 挂载虚拟盘 |
 | POST | `/api/mount/stop` | 停止挂载 |
-| POST | `/api/office/open` | 打开本地 / 云端 Office 文档 |
-| POST | `/api/office/create` | 新建文档（可选上传） |
-| POST | `/api/office/save` | 保存文档（可选上传回云盘） |
-| GET | `/api/office/recent` | 最近打开的文档 |
-| GET | `/api/office/local` | 本地文档目录列表 |
-| POST | `/api/office/slides/add` | 新增幻灯片 |
-| POST | `/api/office/slides/delete` | 删除幻灯片 |
-| POST | `/api/office/slides/move` | 调整幻灯片顺序 |
 | GET | `/api/sync/status` | 自动同步状态 |
 | POST | `/api/sync/run` | 立即同步 |
 | POST | `/api/sync/reset` | 清空同步记录 |
-| GET | `/api/tray/poll` | 托盘菜单触发的动作（打开文档 / 传输中心 / 退出） |
+| GET | `/api/tray/poll` | 托盘菜单触发的动作（打开文件 / 传输中心 / 设置 / 退出） |
 | GET | `/api/shell/status` | 右键菜单与待处理队列状态 |
 | POST | `/api/shell/menu` | 安装 / 卸载右键菜单 |
 | POST | `/api/shell/set-sync` | 把指定路径所在文件夹设为自动同步目录 |
 | POST | `/api/google/create` | 新建 Google 原生文档 / 表格 / 演示文稿 |
-| POST | `/api/google/convert` | 把云端或本地 Office 文件转换成 Google 原生格式 |
+| POST | `/api/google/convert` | 把云端 Office 文件转换成 Google 原生格式 |
 | POST | `/api/shell/upload` | 右键上传入口 |
-| POST | `/api/shell/open` | 右键打开入口 |
 | GET | `/api/shell/pending` | 应用未运行时积累的请求 |
 | POST | `/api/shell/ack` | 确认已处理 |
 
@@ -259,10 +246,7 @@ CloudLens/
 ## 已知限制
 
 - **虚拟盘为只读**：浏览、打开、复制可用；写入请走「文件」页。后续可扩展写挂载（需要实现 `create`/`write`/`cleanup` 与分块上传）。
-- **Office 编辑是轻量级的**：只覆盖常用排版，不追求和 Office 100% 一致。
-  - Word：段落级格式（标题 / 列表 / 对齐 / 加粗等），编辑已有段落的文字时，段内混合的局部格式会合并成第一个 run 的格式；不支持图片、页眉页脚、脚注。
-  - Excel：值、公式、工作表、列宽、合并单元格会保留；不支持图表、透视表、条件格式的可视化编辑（这些对象仍原样保存在文件里）。
-  - PPT：只编辑文本框内容与段落层级，新增幻灯片通过复制现有页实现；不支持插入图片、形状、动画。
+- **分享链接**：应用内管理的是 Google Drive 的「任何拥有链接的人」权限（查看 / 评论 / 编辑）；单独邀请某个 Google 账号、设置到期时间或禁止下载，仍需到 Google Drive 网页版的分享面板里操作。Google Workspace 管理员策略可能禁止公开链接分享。
 - **右键菜单**：
   - MSIX 版带包标识，菜单项直接出现在 Windows 11 新版菜单里（需要 Windows 11 22H2+）；
   - 安装版 / 便携版没有包标识，菜单项在「显示更多选项」里，这是 Windows 的系统限制；
@@ -287,7 +271,7 @@ CloudLens/
 - **Inno Setup 6**：只在构建阶段用于生成安装程序，不随产物分发。
 - **Windows SDK**（`makeappx.exe` / `signtool.exe`）与 **MSVC**：只在构建 MSIX 和右键菜单扩展时使用。
 - **安装向导简体中文语言文件**：来自 [kira-96/Inno-Setup-Chinese-Simplified-Translation](https://github.com/kira-96/Inno-Setup-Chinese-Simplified-Translation)，放在 `scripts/lang/`。
-- Rust crates：`zip`（OOXML 包读写）、`quick-xml`（XML 解析）、`winreg`（右键菜单注册）。空白 Office 模板由 python-docx / openpyxl / python-pptx 生成后内嵌到引擎里。
+- Rust crates：`winreg`（右键菜单注册）。
 
 ## License
 

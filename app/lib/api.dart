@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:http/http.dart' as http;
 
 class ApiException implements Exception {
@@ -16,26 +17,38 @@ class ApiClient {
       Uri.parse('$baseUrl$path').replace(queryParameters: query);
 
   Future<dynamic> get(String path, [Map<String, String>? query]) async {
-    final resp = await http.get(_uri(path, query)).timeout(const Duration(seconds: 60));
+    final resp = await http
+        .get(_uri(path, query))
+        .timeout(const Duration(seconds: 60));
     return _decode(resp);
   }
 
   Future<dynamic> post(String path, [Object? body]) async {
     final resp = await http
-        .post(_uri(path), headers: {'Content-Type': 'application/json'}, body: jsonEncode(body ?? {}))
+        .post(
+          _uri(path),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode(body ?? {}),
+        )
         .timeout(const Duration(seconds: 120));
     return _decode(resp);
   }
 
   Future<dynamic> put(String path, [Object? body]) async {
     final resp = await http
-        .put(_uri(path), headers: {'Content-Type': 'application/json'}, body: jsonEncode(body ?? {}))
+        .put(
+          _uri(path),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode(body ?? {}),
+        )
         .timeout(const Duration(seconds: 60));
     return _decode(resp);
   }
 
   Future<dynamic> delete(String path) async {
-    final resp = await http.delete(_uri(path)).timeout(const Duration(seconds: 60));
+    final resp = await http
+        .delete(_uri(path))
+        .timeout(const Duration(seconds: 60));
     return _decode(resp);
   }
 
@@ -48,7 +61,9 @@ class ApiClient {
       data = text;
     }
     if (resp.statusCode < 200 || resp.statusCode >= 300) {
-      final message = data is Map && data['error'] != null ? data['error'].toString() : text;
+      final message = data is Map && data['error'] != null
+          ? data['error'].toString()
+          : text;
       throw ApiException(message);
     }
     return data;
@@ -56,18 +71,23 @@ class ApiClient {
 }
 
 class Account {
-  Account({required this.id, required this.email, required this.name, this.picture});
+  Account({
+    required this.id,
+    required this.email,
+    required this.name,
+    this.picture,
+  });
   final String id;
   final String email;
   final String name;
   final String? picture;
 
   factory Account.fromJson(Map<String, dynamic> json) => Account(
-        id: json['id'] ?? '',
-        email: json['email'] ?? '',
-        name: json['name'] ?? '',
-        picture: json['picture'] as String?,
-      );
+    id: json['id'] ?? '',
+    email: json['email'] ?? '',
+    name: json['name'] ?? '',
+    picture: json['picture'] as String?,
+  );
 }
 
 class QuotaInfo {
@@ -89,13 +109,17 @@ class QuotaInfo {
   double get ratio => (limit != null && limit! > 0) ? usage / limit! : 0;
 
   factory QuotaInfo.fromJson(Map<String, dynamic> json) => QuotaInfo(
-        limit: (json['limit'] as num?)?.toInt(),
-        usage: (json['usage'] as num?)?.toInt() ?? 0,
-        usageInDrive: ((json['usageInDrive'] ?? json['usage_in_drive']) as num?)?.toInt(),
-        usageInDriveTrash: ((json['usageInDriveTrash'] ?? json['usage_in_drive_trash']) as num?)?.toInt(),
-        free: (json['free'] as num?)?.toInt(),
-        refreshedAt: ((json['refreshed_at'] ?? json['refreshedAt']) as num?)?.toInt(),
-      );
+    limit: (json['limit'] as num?)?.toInt(),
+    usage: (json['usage'] as num?)?.toInt() ?? 0,
+    usageInDrive: ((json['usageInDrive'] ?? json['usage_in_drive']) as num?)
+        ?.toInt(),
+    usageInDriveTrash:
+        ((json['usageInDriveTrash'] ?? json['usage_in_drive_trash']) as num?)
+            ?.toInt(),
+    free: (json['free'] as num?)?.toInt(),
+    refreshedAt: ((json['refreshed_at'] ?? json['refreshedAt']) as num?)
+        ?.toInt(),
+  );
 }
 
 class FileItem {
@@ -117,20 +141,86 @@ class FileItem {
   final String? webViewLink;
 
   factory FileItem.fromJson(Map<String, dynamic> json) => FileItem(
-        id: json['id'] ?? '',
-        name: json['name'] ?? '',
-        isFolder: json['is_folder'] ?? false,
-        size: (json['size'] as num?)?.toInt() ?? 0,
-        modifiedTime: json['modified_time'] as String?,
-        mimeType: json['mime_type'] as String?,
-        webViewLink: json['web_view_link'] as String?,
-      );
+    id: json['id'] ?? '',
+    name: json['name'] ?? '',
+    isFolder: json['is_folder'] ?? false,
+    size: (json['size'] as num?)?.toInt() ?? 0,
+    modifiedTime: json['modified_time'] as String?,
+    mimeType: json['mime_type'] as String?,
+    webViewLink: json['web_view_link'] as String?,
+  );
 }
 
 class FilesResult {
   FilesResult({required this.items, this.nextPageToken});
   final List<FileItem> items;
   final String? nextPageToken;
+}
+
+class SharePermission {
+  SharePermission({
+    required this.id,
+    required this.kind,
+    required this.role,
+    this.email,
+    this.name,
+    this.domain,
+    this.allowFileDiscovery = false,
+  });
+
+  final String id;
+  final String kind;
+  final String role;
+  final String? email;
+  final String? name;
+  final String? domain;
+  final bool allowFileDiscovery;
+
+  factory SharePermission.fromJson(Map<String, dynamic> json) =>
+      SharePermission(
+        id: json['id'] ?? '',
+        kind: json['kind'] ?? json['type'] ?? '',
+        role: json['role'] ?? '',
+        email: json['email'] as String?,
+        name: json['name'] as String?,
+        domain: json['domain'] as String?,
+        allowFileDiscovery: json['allow_file_discovery'] ?? false,
+      );
+}
+
+class ShareInfo {
+  ShareInfo({
+    required this.id,
+    required this.name,
+    required this.link,
+    required this.isFolder,
+    required this.anyone,
+    required this.role,
+    required this.canShare,
+    required this.permissions,
+  });
+
+  final String id;
+  final String name;
+  final String link;
+  final bool isFolder;
+  final bool anyone;
+  final String? role;
+  final bool canShare;
+  final List<SharePermission> permissions;
+
+  factory ShareInfo.fromJson(Map<String, dynamic> json) => ShareInfo(
+    id: json['id'] ?? '',
+    name: json['name'] ?? '',
+    link: json['link'] ?? '',
+    isFolder: json['is_folder'] ?? false,
+    anyone: json['anyone'] ?? false,
+    role: json['role'] as String?,
+    canShare: json['can_share'] ?? true,
+    permissions: (json['permissions'] as List<dynamic>? ?? [])
+        .map((e) => SharePermission.fromJson(e as Map<String, dynamic>))
+        .toList(),
+  );
 }
 
 class MountStatus {
@@ -150,13 +240,13 @@ class MountStatus {
   final int? freeBytes;
 
   factory MountStatus.fromJson(Map<String, dynamic> json) => MountStatus(
-        running: json['running'] ?? false,
-        driveLetter: json['drive_letter'] as String?,
-        account: json['account'] as String?,
-        error: json['error'] as String?,
-        totalBytes: (json['total_bytes'] as num?)?.toInt(),
-        freeBytes: (json['free_bytes'] as num?)?.toInt(),
-      );
+    running: json['running'] ?? false,
+    driveLetter: json['drive_letter'] as String?,
+    account: json['account'] as String?,
+    error: json['error'] as String?,
+    totalBytes: (json['total_bytes'] as num?)?.toInt(),
+    freeBytes: (json['free_bytes'] as num?)?.toInt(),
+  );
 }
 
 class TransferItem {
@@ -184,16 +274,16 @@ class TransferItem {
   double get progress => totalBytes > 0 ? doneBytes / totalBytes : 0;
 
   factory TransferItem.fromJson(Map<String, dynamic> json) => TransferItem(
-        id: json['id'] ?? '',
-        name: json['name'] ?? '',
-        direction: json['direction'] ?? '',
-        status: json['status'] ?? '',
-        totalBytes: (json['total_bytes'] as num?)?.toInt() ?? 0,
-        doneBytes: (json['done_bytes'] as num?)?.toInt() ?? 0,
-        speedBps: (json['speed_bps'] as num?)?.toInt() ?? 0,
-        error: json['error'] as String?,
-        localPath: json['local_path'] as String?,
-      );
+    id: json['id'] ?? '',
+    name: json['name'] ?? '',
+    direction: json['direction'] ?? '',
+    status: json['status'] ?? '',
+    totalBytes: (json['total_bytes'] as num?)?.toInt() ?? 0,
+    doneBytes: (json['done_bytes'] as num?)?.toInt() ?? 0,
+    speedBps: (json['speed_bps'] as num?)?.toInt() ?? 0,
+    error: json['error'] as String?,
+    localPath: json['local_path'] as String?,
+  );
 }
 
 class AuthStatus {
@@ -204,31 +294,35 @@ class AuthStatus {
   final String? message;
 
   factory AuthStatus.fromJson(Map<String, dynamic> json) => AuthStatus(
-        state: json['state'] ?? 'idle',
-        authUrl: json['auth_url'] as String?,
-        account: json['account'] is Map<String, dynamic>
-            ? Account.fromJson(json['account'] as Map<String, dynamic>)
-            : null,
-        message: json['message'] as String?,
-      );
+    state: json['state'] ?? 'idle',
+    authUrl: json['auth_url'] as String?,
+    account: json['account'] is Map<String, dynamic>
+        ? Account.fromJson(json['account'] as Map<String, dynamic>)
+        : null,
+    message: json['message'] as String?,
+  );
 }
 
 class MountSettings {
-  MountSettings({this.driveLetter = 'X:', this.autoMount = false, this.readOnly = true});
+  MountSettings({
+    this.driveLetter = 'X:',
+    this.autoMount = false,
+    this.readOnly = true,
+  });
   String driveLetter;
   bool autoMount;
   bool readOnly;
 
   factory MountSettings.fromJson(Map<String, dynamic> json) => MountSettings(
-        driveLetter: json['drive_letter'] ?? 'X:',
-        autoMount: json['auto_mount'] ?? false,
-        readOnly: json['read_only'] ?? true,
-      );
+    driveLetter: json['drive_letter'] ?? 'X:',
+    autoMount: json['auto_mount'] ?? false,
+    readOnly: json['read_only'] ?? true,
+  );
   Map<String, dynamic> toJson() => {
-        'drive_letter': driveLetter,
-        'auto_mount': autoMount,
-        'read_only': readOnly,
-      };
+    'drive_letter': driveLetter,
+    'auto_mount': autoMount,
+    'read_only': readOnly,
+  };
 }
 
 class UiSettings {
@@ -246,19 +340,19 @@ class UiSettings {
   bool notifySound;
 
   factory UiSettings.fromJson(Map<String, dynamic> json) => UiSettings(
-        theme: json['theme'] ?? 'system',
-        language: json['language'] ?? 'zh',
-        minimizeToTray: json['minimize_to_tray'] ?? true,
-        notifyUploadDone: json['notify_upload_done'] ?? true,
-        notifySound: json['notify_sound'] ?? true,
-      );
+    theme: json['theme'] ?? 'system',
+    language: json['language'] ?? 'zh',
+    minimizeToTray: json['minimize_to_tray'] ?? true,
+    notifyUploadDone: json['notify_upload_done'] ?? true,
+    notifySound: json['notify_sound'] ?? true,
+  );
   Map<String, dynamic> toJson() => {
-        'theme': theme,
-        'language': language,
-        'minimize_to_tray': minimizeToTray,
-        'notify_upload_done': notifyUploadDone,
-        'notify_sound': notifySound,
-      };
+    'theme': theme,
+    'language': language,
+    'minimize_to_tray': minimizeToTray,
+    'notify_upload_done': notifyUploadDone,
+    'notify_sound': notifySound,
+  };
 }
 
 class SyncSettings {
@@ -275,18 +369,18 @@ class SyncSettings {
   int intervalSecs;
 
   factory SyncSettings.fromJson(Map<String, dynamic> json) => SyncSettings(
-        enabled: json['enabled'] ?? false,
-        localDir: json['local_dir'] ?? '',
-        remoteFolder: json['remote_folder'] ?? 'CloudLens 同步',
-        intervalSecs: (json['interval_secs'] as num?)?.toInt() ?? 60,
-      );
+    enabled: json['enabled'] ?? false,
+    localDir: json['local_dir'] ?? '',
+    remoteFolder: json['remote_folder'] ?? 'CloudLens 同步',
+    intervalSecs: (json['interval_secs'] as num?)?.toInt() ?? 60,
+  );
 
   Map<String, dynamic> toJson() => {
-        'enabled': enabled,
-        'local_dir': localDir,
-        'remote_folder': remoteFolder,
-        'interval_secs': intervalSecs,
-      };
+    'enabled': enabled,
+    'local_dir': localDir,
+    'remote_folder': remoteFolder,
+    'interval_secs': intervalSecs,
+  };
 }
 
 class SyncStatusInfo {
@@ -317,18 +411,18 @@ class SyncStatusInfo {
   final int failed;
 
   factory SyncStatusInfo.fromJson(Map<String, dynamic> json) => SyncStatusInfo(
-        running: json['running'] ?? false,
-        enabled: json['enabled'] ?? false,
-        busy: json['busy'] ?? false,
-        localDir: json['local_dir'] ?? '',
-        remoteFolder: json['remote_folder'] ?? '',
-        lastRunAt: (json['last_run_at'] as num?)?.toInt(),
-        lastError: json['last_error'] as String?,
-        scanned: (json['scanned'] as num?)?.toInt() ?? 0,
-        uploaded: (json['uploaded'] as num?)?.toInt() ?? 0,
-        skipped: (json['skipped'] as num?)?.toInt() ?? 0,
-        failed: (json['failed'] as num?)?.toInt() ?? 0,
-      );
+    running: json['running'] ?? false,
+    enabled: json['enabled'] ?? false,
+    busy: json['busy'] ?? false,
+    localDir: json['local_dir'] ?? '',
+    remoteFolder: json['remote_folder'] ?? '',
+    lastRunAt: (json['last_run_at'] as num?)?.toInt(),
+    lastError: json['last_error'] as String?,
+    scanned: (json['scanned'] as num?)?.toInt() ?? 0,
+    uploaded: (json['uploaded'] as num?)?.toInt() ?? 0,
+    skipped: (json['skipped'] as num?)?.toInt() ?? 0,
+    failed: (json['failed'] as num?)?.toInt() ?? 0,
+  );
 }
 
 class ShellMenuStatus {
@@ -348,7 +442,8 @@ class ShellMenuStatus {
   final String appExe;
   final String win11Note;
 
-  factory ShellMenuStatus.fromJson(Map<String, dynamic> json) => ShellMenuStatus(
+  factory ShellMenuStatus.fromJson(Map<String, dynamic> json) =>
+      ShellMenuStatus(
         installed: json['installed'] ?? false,
         openInstalled: json['open_installed'] ?? false,
         appRunning: json['app_running'] ?? false,
@@ -359,20 +454,28 @@ class ShellMenuStatus {
 }
 
 class ShellPending {
-  ShellPending({required this.opens, required this.uploads, required this.syncs, required this.menus});
-  final List<String> opens;
+  ShellPending({
+    required this.uploads,
+    required this.syncs,
+    required this.menus,
+  });
   final List<String> uploads;
   final List<String> syncs;
   final List<List<String>> menus;
 
   factory ShellPending.fromJson(Map<String, dynamic> json) => ShellPending(
-        opens: (json['opens'] as List<dynamic>? ?? []).map((e) => e.toString()).toList(),
-        uploads: (json['uploads'] as List<dynamic>? ?? []).map((e) => e.toString()).toList(),
-        syncs: (json['syncs'] as List<dynamic>? ?? []).map((e) => e.toString()).toList(),
-        menus: (json['menus'] as List<dynamic>? ?? [])
-            .map((group) => (group as List<dynamic>).map((e) => e.toString()).toList())
-            .toList(),
-      );
+    uploads: (json['uploads'] as List<dynamic>? ?? [])
+        .map((e) => e.toString())
+        .toList(),
+    syncs: (json['syncs'] as List<dynamic>? ?? [])
+        .map((e) => e.toString())
+        .toList(),
+    menus: (json['menus'] as List<dynamic>? ?? [])
+        .map(
+          (group) => (group as List<dynamic>).map((e) => e.toString()).toList(),
+        )
+        .toList(),
+  );
 }
 
 class ShellStatus {
@@ -382,10 +485,16 @@ class ShellStatus {
   final ShellPending pending;
 
   factory ShellStatus.fromJson(Map<String, dynamic> json) => ShellStatus(
-        menu: ShellMenuStatus.fromJson((json['menu'] as Map<String, dynamic>?) ?? const {}),
-        sync: SyncStatusInfo.fromJson((json['sync'] as Map<String, dynamic>?) ?? const {}),
-        pending: ShellPending.fromJson((json['pending'] as Map<String, dynamic>?) ?? const {}),
-      );
+    menu: ShellMenuStatus.fromJson(
+      (json['menu'] as Map<String, dynamic>?) ?? const {},
+    ),
+    sync: SyncStatusInfo.fromJson(
+      (json['sync'] as Map<String, dynamic>?) ?? const {},
+    ),
+    pending: ShellPending.fromJson(
+      (json['pending'] as Map<String, dynamic>?) ?? const {},
+    ),
+  );
 }
 
 class AppSettings {
@@ -396,9 +505,9 @@ class AppSettings {
     MountSettings? mount,
     UiSettings? ui,
     SyncSettings? sync,
-  })  : mount = mount ?? MountSettings(),
-        ui = ui ?? UiSettings(),
-        sync = sync ?? SyncSettings();
+  }) : mount = mount ?? MountSettings(),
+       ui = ui ?? UiSettings(),
+       sync = sync ?? SyncSettings();
 
   String clientId;
   String clientSecret;
@@ -408,11 +517,14 @@ class AppSettings {
   SyncSettings sync;
 
   factory AppSettings.fromJson(Map<String, dynamic> json) => AppSettings(
-        clientId: json['client_id'] ?? '',
-        clientSecret: json['client_secret'] ?? '',
-        refreshIntervalSecs: (json['refresh_interval_secs'] as num?)?.toInt() ?? 300,
-        mount: MountSettings.fromJson((json['mount'] as Map<String, dynamic>?) ?? {}),
-        ui: UiSettings.fromJson((json['ui'] as Map<String, dynamic>?) ?? {}),
-        sync: SyncSettings.fromJson((json['sync'] as Map<String, dynamic>?) ?? {}),
-      );
+    clientId: json['client_id'] ?? '',
+    clientSecret: json['client_secret'] ?? '',
+    refreshIntervalSecs:
+        (json['refresh_interval_secs'] as num?)?.toInt() ?? 300,
+    mount: MountSettings.fromJson(
+      (json['mount'] as Map<String, dynamic>?) ?? {},
+    ),
+    ui: UiSettings.fromJson((json['ui'] as Map<String, dynamic>?) ?? {}),
+    sync: SyncSettings.fromJson((json['sync'] as Map<String, dynamic>?) ?? {}),
+  );
 }

@@ -30,10 +30,23 @@ class _GoogleEditorPageState extends State<GoogleEditorPage> {
   bool _loading = true;
   String? _error;
 
+  /// 标题栏固定使用这个颜色，和 Google 网页顶部保持同一种浅色，不做自动取色。
+  static const Color _topColor = Color(0xFFF8FAFD);
+  static const Color _topForeground = Color(0xFF202124);
+
   @override
   void initState() {
     super.initState();
+    windowTopBackground.value = _topColor;
     _initEnvironment();
+  }
+
+  @override
+  void dispose() {
+    if (windowTopBackground.value == _topColor) {
+      windowTopBackground.value = null;
+    }
+    super.dispose();
   }
 
   Future<void> _initEnvironment() async {
@@ -78,33 +91,36 @@ class _GoogleEditorPageState extends State<GoogleEditorPage> {
   }
 
   Widget _header(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      height: 38,
-      // 右侧留给窗口的最小化 / 最大化 / 关闭按钮（WindowFrame 叠在界面右上角）。
-      padding: const EdgeInsets.only(left: 6, right: kWindowCaptionReservedWidth + 4),
-      decoration: BoxDecoration(
-        color: Theme.of(context).scaffoldBackgroundColor,
-        border: Border(bottom: BorderSide(color: scheme.outline.withOpacity(0.5))),
-      ),
-      child: Row(
-        children: [
-          _HeaderIcon(icon: Icons.arrow_back_rounded, tooltip: '返回', onTap: () => Navigator.of(context).pop()),
-          const SizedBox(width: 4),
-          Icon(Icons.description_outlined, size: 14, color: scheme.onSurface.withOpacity(0.45)),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(
-              widget.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+    return WindowDragDetector(
+      child: Container(
+        height: 38,
+        // 右侧紧贴窗口的最小化 / 最大化 / 关闭按钮，保持同一行图标的间距。
+        padding: const EdgeInsets.only(left: 6, right: kWindowCaptionReservedWidth - 12),
+        color: _topColor,
+        child: Row(
+          children: [
+            _HeaderIcon(
+              icon: Icons.arrow_back_rounded,
+              tooltip: '返回',
+              color: _topForeground,
+              onTap: () => Navigator.of(context).pop(),
             ),
-          ),
-          _HeaderIcon(icon: Icons.account_circle_outlined, tooltip: '登录 Google', onTap: _login),
-          _HeaderIcon(icon: Icons.refresh_rounded, tooltip: '刷新', onTap: _reload),
-          _HeaderIcon(icon: Icons.open_in_new_rounded, tooltip: '在浏览器打开', onTap: _openInBrowser),
-        ],
+            const SizedBox(width: 4),
+            Icon(Icons.description_outlined, size: 14, color: _topForeground.withOpacity(0.55)),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                widget.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: _topForeground),
+              ),
+            ),
+            _HeaderIcon(icon: Icons.account_circle_outlined, tooltip: '登录 Google', color: _topForeground, onTap: _login),
+            _HeaderIcon(icon: Icons.refresh_rounded, tooltip: '刷新', color: _topForeground, onTap: _reload),
+            _HeaderIcon(icon: Icons.open_in_new_rounded, tooltip: '在浏览器打开', color: _topForeground, onTap: _openInBrowser),
+          ],
+        ),
       ),
     );
   }
@@ -180,10 +196,11 @@ class _GoogleEditorPageState extends State<GoogleEditorPage> {
 
 /// 紧凑的 28×28 图标按钮，替代 Material 默认 48px 的 IconButton，给网页腾高度。
 class _HeaderIcon extends StatefulWidget {
-  const _HeaderIcon({required this.icon, required this.tooltip, required this.onTap});
+  const _HeaderIcon({required this.icon, required this.tooltip, required this.color, required this.onTap});
 
   final IconData icon;
   final String tooltip;
+  final Color color;
   final VoidCallback onTap;
 
   @override
@@ -195,7 +212,6 @@ class _HeaderIconState extends State<_HeaderIcon> {
 
   @override
   Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.onSurface;
     return Tooltip(
       message: widget.tooltip,
       child: MouseRegion(
@@ -210,10 +226,10 @@ class _HeaderIconState extends State<_HeaderIcon> {
             height: 28,
             margin: const EdgeInsets.only(left: 2),
             decoration: BoxDecoration(
-              color: _hover ? color.withOpacity(0.1) : Colors.transparent,
+              color: _hover ? widget.color.withOpacity(0.12) : Colors.transparent,
               borderRadius: BorderRadius.circular(7),
             ),
-            child: Icon(widget.icon, size: 16, color: color.withOpacity(0.62)),
+            child: Icon(widget.icon, size: 16, color: widget.color.withOpacity(0.7)),
           ),
         ),
       ),

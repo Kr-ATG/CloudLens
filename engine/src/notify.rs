@@ -59,6 +59,21 @@ pub fn upload_finished(name: &str, size: u64, ok: bool) {
     }
 }
 
+/// 通用的轻量提示（例如托盘菜单复制分享链接后）。
+pub fn info(title: &str, body: &str, detail: &str) {
+    ensure_started();
+    let notice = Notice {
+        title: title.to_string(),
+        body: body.to_string(),
+        detail: detail.to_string(),
+        ok: true,
+        size: 0,
+    };
+    if let Some(tx) = TX.get() {
+        let _ = tx.send(notice);
+    }
+}
+
 fn run(rx: Receiver<Notice>) {
     while let Ok(first) = rx.recv() {
         let mut batch = vec![first];

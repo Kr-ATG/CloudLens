@@ -171,22 +171,8 @@ pub fn workspace_dir() -> PathBuf {
     dir
 }
 
-/// 新建文档默认落盘位置：`<工作区>\文档`。
-pub fn documents_dir() -> PathBuf {
-    let dir = workspace_dir().join("文档");
-    let _ = fs::create_dir_all(&dir);
-    dir
-}
-
 fn default_sync_dir() -> PathBuf {
     workspace_dir()
-}
-
-/// 云端文档的本地缓存目录。
-pub fn office_cache_dir() -> PathBuf {
-    let dir = app_data_dir().join("office");
-    let _ = fs::create_dir_all(&dir);
-    dir
 }
 
 pub fn sync_state_path() -> PathBuf {

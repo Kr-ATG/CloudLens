@@ -139,8 +139,6 @@ pub fn status() -> MenuStatus {
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct PendingQueue {
     #[serde(default)]
-    pub opens: Vec<String>,
-    #[serde(default)]
     pub uploads: Vec<String>,
     #[serde(default)]
     pub syncs: Vec<String>,
@@ -175,14 +173,6 @@ pub fn pending() -> PendingQueue {
     }
 }
 
-pub fn push_open(path: &str) {
-    let mut queue = QUEUE.lock().unwrap();
-    if !queue.opens.iter().any(|p| p.eq_ignore_ascii_case(path)) {
-        queue.opens.push(path.to_string());
-    }
-    save_queue(&queue);
-}
-
 pub fn push_upload(path: &str) {
     let mut queue = QUEUE.lock().unwrap();
     if !queue.uploads.iter().any(|p| p.eq_ignore_ascii_case(path)) {
@@ -210,11 +200,8 @@ pub fn push_menu(paths: Vec<String>) {
     save_queue(&queue);
 }
 
-pub fn ack(opens: &[String], uploads: &[String], syncs: &[String], menus: &[Vec<String>]) {
+pub fn ack(uploads: &[String], syncs: &[String], menus: &[Vec<String>]) {
     let mut queue = QUEUE.lock().unwrap();
-    queue
-        .opens
-        .retain(|item| !opens.iter().any(|done| done.eq_ignore_ascii_case(item)));
     queue
         .uploads
         .retain(|item| !uploads.iter().any(|done| done.eq_ignore_ascii_case(item)));
@@ -283,15 +270,6 @@ fn launch_app() {
     }
 }
 
-pub fn cli_open(path: &str) -> Result<()> {
-    if post_to_engine("/api/shell/open", serde_json::json!({ "path": path })) {
-        return Ok(());
-    }
-    push_open(path);
-    launch_app();
-    Ok(())
-}
-
 pub fn cli_upload(paths: &[String]) -> Result<()> {
     let mut launch = false;
     for path in paths {
@@ -347,6 +325,26 @@ fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
+/// 用系统默认浏览器打开链接（托盘菜单「打开云端硬盘」用）。
+pub fn open_external_url(url: &str) -> Result<()> {
+    let operation = wide("open");
+    let target = wide(url);
+    let result = unsafe {
+        ShellExecuteW(
+            0,
+            operation.as_ptr(),
+            target.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            1,
+        )
+    };
+    if result as isize <= 32 {
+        anyhow::bail!("打开链接失败：{url}");
+    }
+    Ok(())
+}
+
 /// 以管理员身份静默安装安装包目录里的 WinFsp MSI（MSIX / 便携版用）。
 pub fn install_winfsp() -> Result<()> {
     let exe = std::env::current_exe()?;
@@ -398,9 +396,6 @@ pub fn install_winfsp() -> Result<()> {
 #[link(name = "user32")]
 unsafe extern "system" {
     fn FindWindowW(class: *const u16, title: *const u16) -> isize;
-    fn ShowWindow(hwnd: isize, cmd: i32) -> i32;
-    fn SetForegroundWindow(hwnd: isize) -> i32;
-    fn IsIconic(hwnd: isize) -> i32;
 }
 
 #[cfg(windows)]
@@ -426,20 +421,3 @@ pub fn is_app_running() -> bool {
 pub fn is_app_running() -> bool {
     false
 }
-
-#[cfg(windows)]
-pub fn focus_app_window() {
-    let class: Vec<u16> = "FLUTTER_RUNNER_WIN32_WINDOW\0".encode_utf16().collect();
-    unsafe {
-        let hwnd = FindWindowW(class.as_ptr(), std::ptr::null());
-        if hwnd != 0 {
-            if IsIconic(hwnd) != 0 {
-                ShowWindow(hwnd, 9); // SW_RESTORE
-            }
-            SetForegroundWindow(hwnd);
-        }
-    }
-}
-
-#[cfg(not(windows))]
-pub fn focus_app_window() {}
