@@ -532,9 +532,9 @@ class _SettingsPageState extends State<SettingsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _menuPreview(context, Icons.cloud_upload_outlined, '上传到 CloudLens 云盘', '所有文件、文件夹、文件夹空白处'),
+                _menuPreview(context, Icons.cloud_outlined, 'CloudLens 云镜', '所有文件、文件夹、文件夹空白处'),
                 const SizedBox(height: 8),
-                _menuPreview(context, Icons.description_outlined, '用 CloudLens 打开并编辑', '.docx / .xlsx / .pptx'),
+                _menuPreview(context, Icons.tune_rounded, '上传 / 打开编辑 / 立即同步', '点开后是我们自绘的操作面板'),
               ],
             ),
           ),

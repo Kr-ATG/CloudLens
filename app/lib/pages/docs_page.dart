@@ -261,7 +261,7 @@ class _DocsPageState extends State<DocsPage> {
                 const Text('开启 Windows 右键菜单', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 2),
                 Text(
-                  '右键任意文件或文件夹即可「上传到 CloudLens 云盘」，Office 文档还可以「用 CloudLens 打开并编辑」。',
+                  '右键任意文件或文件夹，选择「CloudLens 云镜」即可上传、打开编辑或立即同步。',
                   style: TextStyle(fontSize: 11.5, color: Theme.of(context).colorScheme.onSurface.withOpacity(0.45)),
                 ),
               ],

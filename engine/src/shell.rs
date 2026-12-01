@@ -11,10 +11,12 @@ use std::sync::{LazyLock, Mutex};
 
 use crate::config;
 
+pub const VERB_MENU: &str = "CloudLens.Menu";
+/// 旧版本用过的动词，升级时顺手清理。
 pub const VERB_UPLOAD: &str = "CloudLens.Upload";
 pub const VERB_OPEN: &str = "CloudLens.Open";
 
-/// 支持「用 CloudLens 打开并编辑」的扩展名。
+/// 旧版本为 Office 扩展名注册过「打开并编辑」，升级时清理。
 pub const OFFICE_EXTENSIONS: &[&str] = &[
     "docx", "docm", "xlsx", "xlsm", "pptx", "pptm",
 ];
@@ -70,60 +72,54 @@ pub fn install_menu() -> Result<MenuStatus> {
     let engine = engine_exe();
     let app = app_exe();
     let icon = if app.exists() { app.clone() } else { engine.clone() };
-    let upload = command_line(&engine, "--shell-upload \"%1\"");
-    let upload_background = command_line(&engine, "--shell-upload \"%V\"");
-    let open = command_line(&engine, "--shell-open \"%1\"");
+    let menu = command_line(&engine, "--shell-menu \"%1\"");
+    let menu_background = command_line(&engine, "--shell-menu \"%V\"");
 
-    // 所有文件 / 文件夹 / 驱动器 / 文件夹空白处：上传到云盘
+    // 系统菜单里只放一个「CloudLens 云镜」入口，点开后是自绘面板。
     for root in ["*", "Directory", "Drive"] {
-        set_verb(root, VERB_UPLOAD, "上传到 CloudLens 云盘", &upload, &icon, "Document")?;
+        set_verb(root, VERB_MENU, "CloudLens 云镜", &menu, &icon, "Document")?;
     }
     set_verb(
         "Directory\\Background",
-        VERB_UPLOAD,
-        "上传此文件夹到 CloudLens 云盘",
-        &upload_background,
+        VERB_MENU,
+        "CloudLens 云镜",
+        &menu_background,
         &icon,
         "Single",
     )?;
 
-    // Office 文档：用 CloudLens 打开并编辑
+    // 清理旧版本直接注册的「上传 / 打开」动词
+    for root in ["*", "Directory", "Directory\\Background", "Drive"] {
+        let _ = delete_verb(root, VERB_UPLOAD);
+    }
     for ext in OFFICE_EXTENSIONS {
-        set_verb(
-            &format!("SystemFileAssociations\\.{ext}"),
-            VERB_OPEN,
-            "用 CloudLens 打开并编辑",
-            &open,
-            &icon,
-            "Single",
-        )?;
+        let _ = delete_verb(&format!("SystemFileAssociations\\.{ext}"), VERB_OPEN);
     }
     Ok(status())
 }
 
 pub fn uninstall_menu() -> Result<MenuStatus> {
     for root in ["*", "Directory", "Directory\\Background", "Drive"] {
-        delete_verb(root, VERB_UPLOAD)?;
+        delete_verb(root, VERB_MENU)?;
+        let _ = delete_verb(root, VERB_UPLOAD);
     }
     for ext in OFFICE_EXTENSIONS {
-        delete_verb(&format!("SystemFileAssociations\\.{ext}"), VERB_OPEN)?;
+        let _ = delete_verb(&format!("SystemFileAssociations\\.{ext}"), VERB_OPEN);
     }
     Ok(status())
 }
 
 pub fn status() -> MenuStatus {
     let hkcu = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
-    let upload_key = format!(r"Software\Classes\*\shell\{VERB_UPLOAD}");
-    let open_key = format!(r"Software\Classes\SystemFileAssociations\.docx\shell\{VERB_OPEN}");
-    let installed = hkcu.open_subkey(&upload_key).is_ok();
-    let open_installed = hkcu.open_subkey(&open_key).is_ok();
+    let menu_key = format!(r"Software\Classes\*\shell\{VERB_MENU}");
+    let installed = hkcu.open_subkey(&menu_key).is_ok();
     MenuStatus {
         installed,
-        open_installed,
+        open_installed: installed,
         app_running: is_app_running(),
         engine_exe: engine_exe().to_string_lossy().to_string(),
         app_exe: app_exe().to_string_lossy().to_string(),
-        win11_note: "Windows 11 会把桌面程序的右键菜单放在「显示更多选项」里（Shift + 右键可直接展开）"
+        win11_note: "Windows 11 会把桌面程序的入口放在「显示更多选项」里（Shift + 右键可直接展开）；MSIX 版会直接出现在新版菜单里。点开「CloudLens 云镜」后是我们自绘的操作面板。"
             .to_string(),
     }
 }
@@ -138,6 +134,9 @@ pub struct PendingQueue {
     pub opens: Vec<String>,
     #[serde(default)]
     pub uploads: Vec<String>,
+    /// 应用没运行时积压的「CloudLens 云镜」面板请求（每组是选中的路径）。
+    #[serde(default)]
+    pub menus: Vec<Vec<String>>,
 }
 
 fn queue_path() -> PathBuf {
@@ -182,7 +181,18 @@ pub fn push_upload(path: &str) {
     save_queue(&queue);
 }
 
-pub fn ack(opens: &[String], uploads: &[String]) {
+pub fn push_menu(paths: Vec<String>) {
+    if paths.is_empty() {
+        return;
+    }
+    let mut queue = QUEUE.lock().unwrap();
+    if !queue.menus.iter().any(|existing| existing == &paths) {
+        queue.menus.push(paths);
+    }
+    save_queue(&queue);
+}
+
+pub fn ack(opens: &[String], uploads: &[String], menus: &[Vec<String>]) {
     let mut queue = QUEUE.lock().unwrap();
     queue
         .opens
@@ -190,6 +200,7 @@ pub fn ack(opens: &[String], uploads: &[String]) {
     queue
         .uploads
         .retain(|item| !uploads.iter().any(|done| done.eq_ignore_ascii_case(item)));
+    queue.menus.retain(|item| !menus.iter().any(|done| done == item));
     save_queue(&queue);
 }
 
@@ -202,7 +213,7 @@ fn engine_port() -> Option<u16> {
     text.trim().parse::<u16>().ok()
 }
 
-fn post_to_engine(endpoint: &str, path: &str) -> bool {
+fn post_to_engine(endpoint: &str, body: serde_json::Value) -> bool {
     let Some(port) = engine_port() else {
         return false;
     };
@@ -214,7 +225,7 @@ fn post_to_engine(endpoint: &str, path: &str) -> bool {
         Ok(client) => client,
         Err(_) => return false,
     };
-    match client.post(url).json(&serde_json::json!({ "path": path })).send() {
+    match client.post(url).json(&body).send() {
         Ok(resp) => resp.status().is_success(),
         Err(_) => false,
     }
@@ -236,7 +247,7 @@ fn launch_app() {
 }
 
 pub fn cli_open(path: &str) -> Result<()> {
-    if post_to_engine("/api/shell/open", path) {
+    if post_to_engine("/api/shell/open", serde_json::json!({ "path": path })) {
         return Ok(());
     }
     push_open(path);
@@ -245,10 +256,26 @@ pub fn cli_open(path: &str) -> Result<()> {
 }
 
 pub fn cli_upload(path: &str) -> Result<()> {
-    if post_to_engine("/api/shell/upload", path) {
+    if post_to_engine("/api/shell/upload", serde_json::json!({ "path": path })) {
         return Ok(());
     }
     push_upload(path);
+    launch_app();
+    Ok(())
+}
+
+/// Explorer 的「CloudLens 云镜」入口：让运行中的引擎弹出我们自绘的操作面板。
+pub fn cli_menu(paths: &[String]) -> Result<()> {
+    if paths.is_empty() {
+        return Ok(());
+    }
+    if post_to_engine(
+        "/api/shell/context-menu",
+        serde_json::json!({ "paths": paths }),
+    ) {
+        return Ok(());
+    }
+    push_menu(paths.to_vec());
     launch_app();
     Ok(())
 }
@@ -268,7 +295,8 @@ fn wide(text: &str) -> Vec<u16> {
 }
 
 /// 以管理员身份静默安装安装包目录里的 WinFsp MSI（MSIX / 便携版用）。
-pub fn install_winfsp() -> Result<()> {    let exe = std::env::current_exe()?;
+pub fn install_winfsp() -> Result<()> {
+    let exe = std::env::current_exe()?;
     let dir = exe
         .parent()
         .ok_or_else(|| anyhow::anyhow!("无法定位程序目录"))?;

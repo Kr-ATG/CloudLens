@@ -1,27 +1,29 @@
 // CloudLens Windows 11 新版右键菜单扩展（IExplorerCommand）。
 //
-// 由 MSIX 包以 COM surrogate（dllhost.exe）方式加载：
-//   · 上传动词：所有文件 / 文件夹 / 文件夹空白处 / 驱动器
-//   · 打开动词：.docx / .xlsx / .pptx 等 Office 文档
-// 实际动作是把参数交给同目录的 cloudlens-engine.exe --shell-upload / --shell-open。
+// Explorer 原生菜单的条目由系统绘制，无法换肤；所以这里只注册一个
+// 「CloudLens 云镜」入口，点击后由引擎弹出我们自绘的操作面板
+// （上传 / 打开编辑 / 立即同步 / 打开主界面）。
+//
+// 由 MSIX 包以 COM surrogate（dllhost.exe）方式加载。
 
+#ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
+#endif
+
 #include <windows.h>
 #include <shlobj.h>
 #include <shobjidl.h>
 #include <shellapi.h>
 #include <shlwapi.h>
 
+#include <cwchar>
 #include <string>
 
 namespace {
 
 // {A3B7C1D2-4E5F-4A6B-9C8D-0E1F2A3B4C5D}
-const CLSID kClsidUpload = {
+const CLSID kClsidMenu = {
     0xA3B7C1D2, 0x4E5F, 0x4A6B, {0x9C, 0x8D, 0x0E, 0x1F, 0x2A, 0x3B, 0x4C, 0x5D}};
-// {B4C8D2E3-5F60-4B7C-8D9E-1F2A3B4C5D6E}
-const CLSID kClsidOpen = {
-    0xB4C8D2E3, 0x5F60, 0x4B7C, {0x8D, 0x9E, 0x1F, 0x2A, 0x3B, 0x4C, 0x5D, 0x6E}};
 
 HINSTANCE g_instance = nullptr;
 LONG g_object_count = 0;
@@ -46,9 +48,7 @@ std::wstring IconPath() {
 
 class ExplorerCommand final : public IExplorerCommand {
  public:
-  explicit ExplorerCommand(bool open) : ref_(1), open_(open) {
-    InterlockedIncrement(&g_object_count);
-  }
+  ExplorerCommand() { InterlockedIncrement(&g_object_count); }
 
   // IUnknown
   IFACEMETHODIMP QueryInterface(REFIID riid, void** ppv) override {
@@ -77,8 +77,7 @@ class ExplorerCommand final : public IExplorerCommand {
 
   // IExplorerCommand
   IFACEMETHODIMP GetTitle(IShellItemArray*, PWSTR* name) override {
-    return SHStrDupW(open_ ? L"用 CloudLens 打开并编辑" : L"上传到 CloudLens 云盘",
-                     name);
+    return SHStrDupW(L"CloudLens 云镜", name);
   }
 
   IFACEMETHODIMP GetIcon(IShellItemArray*, PWSTR* icon) override {
@@ -87,17 +86,14 @@ class ExplorerCommand final : public IExplorerCommand {
   }
 
   IFACEMETHODIMP GetToolTip(IShellItemArray*, PWSTR* tip) override {
-    return SHStrDupW(
-        open_ ? L"在 CloudLens 内置编辑器中打开这个文档"
-              : L"上传到 CloudLens 云盘（支持文件和整个文件夹）",
-        tip);
+    return SHStrDupW(L"上传到云盘、打开编辑或立即同步", tip);
   }
 
   IFACEMETHODIMP GetCanonicalName(GUID* guid) override {
     if (guid == nullptr) {
       return E_POINTER;
     }
-    *guid = open_ ? kClsidOpen : kClsidUpload;
+    *guid = kClsidMenu;
     return S_OK;
   }
 
@@ -117,6 +113,7 @@ class ExplorerCommand final : public IExplorerCommand {
     if (FAILED(items->GetCount(&count))) {
       return S_OK;
     }
+    std::wstring arguments = L"--shell-menu";
     for (DWORD index = 0; index < count; ++index) {
       IShellItem* item = nullptr;
       if (FAILED(items->GetItemAt(index, &item)) || item == nullptr) {
@@ -125,14 +122,17 @@ class ExplorerCommand final : public IExplorerCommand {
       PWSTR path = nullptr;
       if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)) &&
           path != nullptr) {
-        Launch(path);
+        arguments += L" \"";
+        arguments += path;
+        arguments += L"\"";
         CoTaskMemFree(path);
       }
       item->Release();
-      if (open_) {
-        break;  // 打开动作只处理第一个文件
-      }
     }
+    if (arguments.size() <= wcslen(L"--shell-menu")) {
+      return S_OK;
+    }
+    Launch(arguments);
     return S_OK;
   }
 
@@ -154,12 +154,8 @@ class ExplorerCommand final : public IExplorerCommand {
  private:
   ~ExplorerCommand() = default;
 
-  void Launch(const std::wstring& path) {
+  void Launch(const std::wstring& arguments) {
     const std::wstring engine = EnginePath();
-    std::wstring arguments = open_ ? L"--shell-open \"" : L"--shell-upload \"";
-    arguments += path;
-    arguments += L"\"";
-
     SHELLEXECUTEINFOW info = {};
     info.cbSize = sizeof(info);
     info.fMask = SEE_MASK_FLAG_NO_UI | SEE_MASK_NOASYNC;
@@ -170,13 +166,12 @@ class ExplorerCommand final : public IExplorerCommand {
     ShellExecuteExW(&info);
   }
 
-  LONG ref_;
-  bool open_;
+  LONG ref_ = 1;
 };
 
 class ClassFactory final : public IClassFactory {
  public:
-  explicit ClassFactory(bool open) : ref_(1), open_(open) {}
+  ClassFactory() = default;
 
   IFACEMETHODIMP QueryInterface(REFIID riid, void** ppv) override {
     if (ppv == nullptr) {
@@ -209,7 +204,7 @@ class ClassFactory final : public IClassFactory {
     if (outer != nullptr) {
       return CLASS_E_NOAGGREGATION;
     }
-    auto* command = new (std::nothrow) ExplorerCommand(open_);
+    auto* command = new (std::nothrow) ExplorerCommand();
     if (command == nullptr) {
       return E_OUTOFMEMORY;
     }
@@ -223,8 +218,7 @@ class ClassFactory final : public IClassFactory {
  private:
   ~ClassFactory() = default;
 
-  LONG ref_;
-  bool open_;
+  LONG ref_ = 1;
 };
 
 }  // namespace
@@ -234,15 +228,10 @@ extern "C" HRESULT __stdcall DllGetClassObject(REFCLSID clsid, REFIID riid,
   if (ppv == nullptr) {
     return E_POINTER;
   }
-  bool open = false;
-  if (IsEqualCLSID(clsid, kClsidUpload)) {
-    open = false;
-  } else if (IsEqualCLSID(clsid, kClsidOpen)) {
-    open = true;
-  } else {
+  if (!IsEqualCLSID(clsid, kClsidMenu)) {
     return CLASS_E_CLASSNOTAVAILABLE;
   }
-  auto* factory = new (std::nothrow) ClassFactory(open);
+  auto* factory = new (std::nothrow) ClassFactory();
   if (factory == nullptr) {
     return E_OUTOFMEMORY;
   }

@@ -96,6 +96,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/shell/menu", post(shell_menu))
         .route("/api/shell/open", post(shell_open))
         .route("/api/shell/upload", post(shell_upload))
+        .route("/api/shell/context-menu", post(shell_context_menu))
         .route("/api/shell/pending", get(shell_pending))
         .route("/api/shell/ack", post(shell_ack))
         .route("/api/tray/poll", get(tray_poll))
@@ -750,19 +751,39 @@ async fn shell_pending(State(_state): State<AppState>) -> ApiResult<shell::Pendi
     Ok(Json(shell::pending()))
 }
 
+/// Explorer 的「CloudLens 云镜」入口：弹出我们自绘的操作面板。
+#[derive(Debug, Deserialize)]
+struct ShellContextMenuBody {
+    #[serde(default)]
+    paths: Vec<String>,
+}
+
+async fn shell_context_menu(
+    State(state): State<AppState>,
+    Json(body): Json<ShellContextMenuBody>,
+) -> ApiResult<serde_json::Value> {
+    if body.paths.is_empty() {
+        return Err(ApiError(anyhow::anyhow!("没有选中任何文件或文件夹")));
+    }
+    crate::shell_menu::show(state, body.paths);
+    Ok(Json(json!({ "ok": true })))
+}
+
 #[derive(Debug, Deserialize)]
 struct ShellAckBody {
     #[serde(default)]
     opens: Vec<String>,
     #[serde(default)]
     uploads: Vec<String>,
+    #[serde(default)]
+    menus: Vec<Vec<String>>,
 }
 
 async fn shell_ack(
     State(_state): State<AppState>,
     Json(body): Json<ShellAckBody>,
 ) -> ApiResult<serde_json::Value> {
-    shell::ack(&body.opens, &body.uploads);
+    shell::ack(&body.opens, &body.uploads, &body.menus);
     Ok(Json(json!({ "ok": true })))
 }
 

@@ -505,8 +505,19 @@ class AppState extends ChangeNotifier {
         lastShellMessage = '上传失败：$e';
       }
     }
+    final handledMenus = <List<String>>[];
+    for (final paths in pending.menus) {
+      handledMenus.add(paths);
+      try {
+        await api.post('/api/shell/context-menu', {'paths': paths});
+      } catch (_) {}
+    }
     try {
-      await api.post('/api/shell/ack', {'opens': handledOpens, 'uploads': handledUploads});
+      await api.post('/api/shell/ack', {
+        'opens': handledOpens,
+        'uploads': handledUploads,
+        'menus': handledMenus,
+      });
     } catch (_) {}
     if (handledUploads.isNotEmpty) {
       await refreshTransfers();
