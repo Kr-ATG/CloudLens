@@ -254,17 +254,33 @@ fn post_to_engine(endpoint: &str, body: serde_json::Value) -> bool {
 
 fn launch_app() {
     let app = app_exe();
-    if !app.exists() {
+    if app.exists() {
+        let mut command = std::process::Command::new(app);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            // DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+            command.creation_flags(0x0000_0008 | 0x0000_0200);
+        }
+        let _ = command.spawn();
         return;
     }
-    let mut command = std::process::Command::new(app);
+
+    // 同步包（KrATG.CloudLens.Sync）里只有 cloudlens-engine.exe，没有主程序；
+    // 通过包族名启动主包。PFN 由 Name + Publisher 哈希决定，Publisher 固定为 CN=CloudLens。
     #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        // DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
-        command.creation_flags(0x0000_0008 | 0x0000_0200);
+    unsafe {
+        let operation = wide("open");
+        let target = wide("shell:AppsFolder\\KrATG.CloudLens_0j32qfzgxm9sa!App");
+        ShellExecuteW(
+            0,
+            operation.as_ptr(),
+            target.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            1,
+        );
     }
-    let _ = command.spawn();
 }
 
 pub fn cli_open(path: &str) -> Result<()> {

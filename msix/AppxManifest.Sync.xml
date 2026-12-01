@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  CloudLens 自动同步（第二个 MSIX 包）
+  只注册「设置为自动同步」一个右键动词。
+  Windows 11 新版菜单一个应用只允许一个顶级条目，所以要让「上传到」和
+  「设置为自动同步」同时以两个顶级条目出现，必须拆成两个包。
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
+  xmlns:desktop5="http://schemas.microsoft.com/appx/manifest/desktop/windows10/5"
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+  IgnorableNamespaces="uap rescap desktop4 desktop5 com">
+
+  <Identity
+    Name="KrATG.CloudLens.Sync"
+    Publisher="CN=CloudLens"
+    Version="1.2.3.0"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>CloudLens 自动同步</DisplayName>
+    <PublisherDisplayName>Kr-ATG</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <Description>把文件夹设为 CloudLens 自动同步目录</Description>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="zh-CN" />
+    <Resource Language="en-US" />
+  </Resources>
+
+  <Applications>
+    <Application Id="App" Executable="cloudlens-engine.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        AppListEntry="none"
+        DisplayName="CloudLens 自动同步"
+        Description="把文件夹设为 CloudLens 自动同步目录"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png" />
+
+      <Extensions>
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:SurrogateServer DisplayName="CloudLens 自动同步">
+              <com:Class Id="B4C8D2E3-5F60-4B7C-8D9E-1F2A3B4C5D6E" Path="cloudlens-shell.dll" ThreadingModel="STA" />
+            </com:SurrogateServer>
+          </com:ComServer>
+        </com:Extension>
+
+        <desktop4:Extension Category="windows.fileExplorerContextMenus">
+          <desktop4:FileExplorerContextMenus>
+            <desktop5:ItemType Type="*">
+              <desktop5:Verb Id="CloudLensSync" Clsid="B4C8D2E3-5F60-4B7C-8D9E-1F2A3B4C5D6E" />
+            </desktop5:ItemType>
+            <desktop5:ItemType Type="Directory">
+              <desktop5:Verb Id="CloudLensSync" Clsid="B4C8D2E3-5F60-4B7C-8D9E-1F2A3B4C5D6E" />
+            </desktop5:ItemType>
+            <desktop5:ItemType Type="Directory\Background">
+              <desktop5:Verb Id="CloudLensSync" Clsid="B4C8D2E3-5F60-4B7C-8D9E-1F2A3B4C5D6E" />
+            </desktop5:ItemType>
+          </desktop4:FileExplorerContextMenus>
+        </desktop4:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>
