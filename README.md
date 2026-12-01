@@ -4,7 +4,7 @@
 
 仓库地址：<https://github.com/Kr-ATG/CloudLens>
 
-CloudLens 是一个 **Flutter + Rust** 的 Windows 桌面应用：Rust 引擎直连 Google Drive API 读取真实配额，并通过 **WinFsp** 把云盘挂载成本地盘；Flutter 负责仪表盘、文件管理、传输队列和设置界面。1.1 起内置 **Word / Excel / PPT 编辑器**、**Windows 右键菜单**和**本地文件夹自动同步**；1.2 增加 **MSIX 安装包**、**Win11 新版右键菜单**、**自绘托盘菜单**、**上传完成桌面通知**与自动刷新。
+CloudLens 是一个 **Flutter + Rust** 的 Windows 桌面应用：Rust 引擎直连 Google Drive API 读取真实配额，并通过 **WinFsp** 把云盘挂载成本地盘；Flutter 负责仪表盘、文件管理、传输队列和设置界面。1.1 起内置 **Word / Excel / PPT 编辑器**、**Windows 右键菜单**和**本地文件夹自动同步**；1.2 增加 **MSIX 安装包**、**Win11 新版右键菜单**、**自绘托盘菜单**、**上传完成桌面通知**与自动刷新；1.2.2 起文档默认用内嵌 **WebView2** 打开 **Google 官方编辑器（含 Gemini）**。
 
 ## 下载安装
 
@@ -33,10 +33,11 @@ CloudLens 自己实现 `GetVolumeInfo`，把 Google Drive API 返回的 `storage
   - Word：标题 / 正文 / 列表 / 引用 / 表格，加粗、斜体、下划线、字号、颜色、对齐；
   - Excel：单元格编辑、公式栏、多工作表（新建 / 重命名 / 复制 / 删除）、行列增删、列宽；
   - PPT：幻灯片列表、16:9 预览、文本框编辑、项目符号与缩进、复制 / 删除 / 上下移动幻灯片。
-- **Windows 右键菜单（新）**：Explorer 里只放一个 **「CloudLens 云镜」** 入口，点开后弹出我们**自绘的深色圆角操作面板**（上传到云盘 / 用 CloudLens 打开并编辑 / 立即同步 / 打开主界面），支持鼠标悬停、方向键 + 回车、Esc。
-  - **MSIX 版**：入口直接出现在 **Windows 11 新版右键菜单**里（所有文件、文件夹、文件夹空白处）；
-  - 安装版 / 便携版：入口在 Win11 的「显示更多选项」里（`Shift + 右键` 直接展开）；
-  - Explorer 原生菜单的外框和条目由系统绘制，第三方无法换肤；CloudLens 自己的 UI 在点开入口后的面板里。
+- **Windows 右键菜单（新）**：两个独立动词——**「上传到 CloudLens 云盘」** 和 **「设置为自动同步」**（把所在文件夹设为自动同步目录），点了直接执行，没有二级自绘面板。
+  - 安装版 / 便携版：两个动词都注册在 HKCU，Win11 的「显示更多选项」（`Shift + 右键`）里直接显示两条；
+  - **MSIX 版**：Windows 11 新版菜单**一个应用只允许一个顶级条目**，所以新版菜单里是「上传到 CloudLens 云盘」；「设置为自动同步」在「显示更多选项」里，托盘菜单和设置页也可以开关自动同步；
+  - 想要新版菜单里也出现两个顶级条目，需要拆成两个 MSIX 包（Windows 的限制，不是 CloudLens 的选择）。
+- **Google 官方编辑器（新）**：文档页默认新建 **Google 文档 / 表格 / 演示文稿**，用内嵌 **WebView2** 打开 `docs.google.com` 官方编辑器，自带 **Gemini AI**；文件页双击 Google 原生文档也会在应用内打开。首次使用需在编辑器里登录一次 Google（与 CloudLens 的 OAuth 是两套会话）；Office 文件可以「用 Google 文档打开（转换）」。
 - **托盘与自绘菜单（新）**：引擎常驻托盘图标；右键托盘弹出**自绘深色圆角菜单**（显示 / 隐藏、打开文档、传输中心、立即同步、退出），支持鼠标悬停、方向键 + 回车、Esc 关闭。点窗口关闭按钮默认隐藏到托盘，从托盘菜单真正退出。
 - **上传完成通知（新）**：上传结束（成功或失败）时在右下角弹出**自绘通知小窗**（非系统 Toast），显示文件名、大小与状态，点击回到主界面；可单独开关通知与提示音。
 - **自动刷新（新）**：文件列表在传输完成、切回「文件」页或每隔几秒自动静默刷新，不再需要手动点刷新按钮；传输页也实时更新。
@@ -80,7 +81,7 @@ CloudLens 自己实现 `GetVolumeInfo`，把 Google Drive API 返回的 `storage
 - 前端：Flutter 3.50 / Material 3，纯 Dart UI。
 - 后端：Rust 2024 edition，`axum` HTTP 服务、`reqwest` Google API、`winfsp` 文件系统。
 - 文档：Rust 侧直接读写 OOXML zip 包（`zip` + `quick-xml`），只重写被编辑的 XML 部件，保留样式表、主题、母版和图片。
-- 进程模型：Flutter 启动 `cloudlens-engine.exe` 作为 sidecar（控制台窗口在 release 构建中隐藏），通过 `%APPDATA%\CloudLens\engine.port` 发现端口；右键菜单直接调用 `cloudlens-engine.exe --shell-open/--shell-upload`。
+- 进程模型：Flutter 启动 `cloudlens-engine.exe` 作为 sidecar（控制台窗口在 release 构建中隐藏），通过 `%APPDATA%\CloudLens\engine.port` 发现端口；右键菜单直接调用 `cloudlens-engine.exe --shell-open/--shell-upload/--shell-sync`。
 - 数据目录：`%APPDATA%\CloudLens\`（设置、日志、端口文件、文档缓存、同步记录）。令牌在 Windows 凭据管理器，服务名 `CloudLens`。
 - 本地工作区：`%USERPROFILE%\CloudLens`（默认同步目录），新建文档保存在 `%USERPROFILE%\CloudLens\文档`。
 
@@ -155,8 +156,8 @@ powershell -ExecutionPolicy Bypass -File scripts\dev.ps1
 2. 进入「挂载」页，选择一个空闲盘符（默认 X:，避开官方客户端的 G:），点「挂载到 X:」。
 3. 打开「此电脑」，X: 的容量条会显示 5 TB；可以浏览文件夹、打开/复制文件。
 4. 上传/下载/删除等写操作在「文件」页完成（当前虚拟盘为只读）。
-5. 进入「文档」页新建 Word / Excel / PPT，或在「文件」页双击云端 Office 文档直接编辑；保存时自动上传回 Google Drive。
-6. 到「设置 → 资源管理器右键菜单」安装右键菜单（MSIX 版已自动启用新版菜单）。之后右键文件 / 文件夹，选择「CloudLens 云镜」，会弹出我们自绘的操作面板：上传到云盘 / 用 CloudLens 打开并编辑 / 立即同步 / 打开主界面。
+5. 进入「文档」页新建 Google 文档 / 表格 / 演示文稿，首次在编辑器里登录 Google；也可以打开本地 Office 文件用内置编辑器离线编辑。
+6. 右键文件 / 文件夹：「上传到 CloudLens 云盘」直接上传；「设置为自动同步」把所在文件夹设为自动同步目录（MSIX 新版菜单里是「上传到」，自动同步在「显示更多选项」/ 托盘菜单）。
 7. 到「设置 → 自动同步到云盘」选择本地文件夹并开启，CloudLens 会按间隔把新增/修改的文件镜像上传到云端。
 8. 关闭窗口会隐藏到托盘；右键托盘图标打开自绘菜单，可显示主界面、打开文档、查看传输、立即同步或退出。
 9. 上传完成时右下角会弹出通知并播放提示音，可在「设置 → 通用」里单独关闭。
@@ -242,6 +243,9 @@ CloudLens/
 | GET | `/api/tray/poll` | 托盘菜单触发的动作（打开文档 / 传输中心 / 退出） |
 | GET | `/api/shell/status` | 右键菜单与待处理队列状态 |
 | POST | `/api/shell/menu` | 安装 / 卸载右键菜单 |
+| POST | `/api/shell/set-sync` | 把指定路径所在文件夹设为自动同步目录 |
+| POST | `/api/google/create` | 新建 Google 原生文档 / 表格 / 演示文稿 |
+| POST | `/api/google/convert` | 把云端或本地 Office 文件转换成 Google 原生格式 |
 | POST | `/api/shell/upload` | 右键上传入口 |
 | POST | `/api/shell/open` | 右键打开入口 |
 | GET | `/api/shell/pending` | 应用未运行时积累的请求 |
@@ -267,7 +271,7 @@ CloudLens/
   - Explorer 原生菜单的**外观由系统绘制**，第三方无法改；CloudLens 自己的 UI 体现在托盘菜单、上传通知和编辑器里。
 - **MSIX 使用自签名证书**：仓库不包含代码签名证书。`build-msix.ps1` 会在本机生成 `CN=CloudLens` 自签名证书并签名；安装时需要运行 `install-msix.ps1` 把证书导入「受信任人」（管理员）。正式分发请换成受信任的代码签名证书。
 - **MSIX 不能安装驱动**：WinFsp 是内核驱动，仍需单独安装（安装版会自动装；MSIX / 便携版需要手动运行包内 `installers\WinFsp-2.1.25156.msi`）。未安装时仪表盘、文档、同步、右键菜单都可用，只有「挂载虚拟盘」不可用。
-- Google Docs/Sheets/Slides 是云端原生格式，`alt=media` 不能直接读取二进制；下载这类文件会失败，需用「在网页打开」。
+- Google Docs/Sheets/Slides 是云端原生格式，`alt=media` 不能直接读取二进制；现在会在内嵌 WebView2 的官方编辑器里打开，下载这类文件仍然不可用。
 - WinFsp 只支持 Windows；Linux/macOS 可复用 Rust 引擎的 Google API 部分，但挂载层需换 FUSE。
 - 演示模式的数据是内置假数据，不会访问 Google。
 
