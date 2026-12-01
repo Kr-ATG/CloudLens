@@ -59,6 +59,7 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/api/health", get(health))
         .route("/api/settings", get(get_settings).put(update_settings))
+        .route("/api/startup", get(get_startup).put(set_startup))
         .route("/api/accounts", get(list_accounts))
         .route("/api/accounts/{id}/activate", post(activate_account))
         .route("/api/accounts/{id}", axum::routing::delete(remove_account))
@@ -129,8 +130,7 @@ struct SettingsPatch {
 async fn update_settings(
     State(state): State<AppState>,
     Json(patch): Json<SettingsPatch>,
-) -> ApiResult<Settings> {
-    let updated = state.update_settings(|s| {
+) -> ApiResult<Settings> {    let updated = state.update_settings(|s| {
         if let Some(v) = patch.client_id {
             s.client_id = v.trim().to_string();
         }
@@ -159,6 +159,25 @@ async fn update_settings(
         state.sync().stop();
     }
     Ok(Json(updated))
+}
+
+async fn get_startup() -> ApiResult<crate::startup::StartupStatus> {
+    Ok(Json(crate::startup::status()))
+}
+
+#[derive(Debug, Deserialize)]
+struct StartupPatch {
+    enabled: bool,
+}
+
+async fn set_startup(
+    State(state): State<AppState>,
+    Json(patch): Json<StartupPatch>,
+) -> ApiResult<crate::startup::StartupStatus> {
+    let status = blocking(move || crate::startup::set(patch.enabled)).await?;
+    let enabled = status.enabled;
+    let _ = state.update_settings(|s| s.ui.launch_at_startup = enabled);
+    Ok(Json(status))
 }
 
 #[derive(Serialize)]

@@ -7,6 +7,7 @@ mod google;
 mod mount;
 mod notify;
 mod shell;
+mod startup;
 mod state;
 mod sync;
 mod transfers;

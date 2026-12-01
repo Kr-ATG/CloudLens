@@ -330,12 +330,14 @@ class UiSettings {
     this.theme = 'system',
     this.language = 'zh',
     this.minimizeToTray = true,
+    this.launchAtStartup = false,
     this.notifyUploadDone = true,
     this.notifySound = true,
   });
   String theme;
   String language;
   bool minimizeToTray;
+  bool launchAtStartup;
   bool notifyUploadDone;
   bool notifySound;
 
@@ -343,6 +345,7 @@ class UiSettings {
     theme: json['theme'] ?? 'system',
     language: json['language'] ?? 'zh',
     minimizeToTray: json['minimize_to_tray'] ?? true,
+    launchAtStartup: json['launch_at_startup'] ?? false,
     notifyUploadDone: json['notify_upload_done'] ?? true,
     notifySound: json['notify_sound'] ?? true,
   );
@@ -350,9 +353,33 @@ class UiSettings {
     'theme': theme,
     'language': language,
     'minimize_to_tray': minimizeToTray,
+    'launch_at_startup': launchAtStartup,
     'notify_upload_done': notifyUploadDone,
     'notify_sound': notifySound,
   };
+}
+
+class StartupStatus {
+  StartupStatus({
+    this.enabled = false,
+    this.state = 'disabled',
+    this.method = 'registry',
+    this.supported = true,
+    this.message,
+  });
+  bool enabled;
+  String state;
+  String method;
+  bool supported;
+  String? message;
+
+  factory StartupStatus.fromJson(Map<String, dynamic> json) => StartupStatus(
+    enabled: json['enabled'] ?? false,
+    state: json['state'] ?? 'disabled',
+    method: json['method'] ?? 'registry',
+    supported: json['supported'] ?? true,
+    message: json['message'] as String?,
+  );
 }
 
 class SyncSettings {

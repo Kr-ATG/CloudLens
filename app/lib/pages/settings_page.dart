@@ -26,9 +26,11 @@ class _SettingsPageState extends State<SettingsPage> {
   late int _syncInterval;
   late bool _notifyUpload;
   late bool _notifySound;
+  late bool _launchAtStartup;
   late final TextEditingController _syncRemote;
   bool _busy = false;
   bool _menuBusy = false;
+  bool _startupBusy = false;
 
   @override
   void initState() {
@@ -42,10 +44,12 @@ class _SettingsPageState extends State<SettingsPage> {
     _syncInterval = s.sync.intervalSecs;
     _notifyUpload = s.ui.notifyUploadDone;
     _notifySound = s.ui.notifySound;
+    _launchAtStartup = s.ui.launchAtStartup;
     _syncRemote = TextEditingController(text: s.sync.remoteFolder);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<AppState>().refreshSyncStatus();
       context.read<AppState>().refreshShellStatus();
+      context.read<AppState>().refreshStartupStatus();
     });
   }
 
@@ -81,6 +85,7 @@ class _SettingsPageState extends State<SettingsPage> {
       state.settings.sync.intervalSecs = _syncInterval;
       state.settings.ui.notifyUploadDone = _notifyUpload;
       state.settings.ui.notifySound = _notifySound;
+      state.settings.ui.launchAtStartup = _launchAtStartup;
       await state.saveSettings(state.settings);
       await state.refreshSyncStatus();
       if (mounted) {
@@ -157,9 +162,11 @@ class _SettingsPageState extends State<SettingsPage> {
               Expanded(
                 child: Column(
                   children: [
-                    _generalCard(context),
-                    const SizedBox(height: 16),
-                    _menuCard(context, state),
+                    _generalCard(context, state),
+                    if (!isPackagedApp) ...[
+                      const SizedBox(height: 16),
+                      _menuCard(context, state),
+                    ],
                     const SizedBox(height: 16),
                     _aboutCard(context, state),
                   ],
@@ -302,7 +309,8 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  Widget _generalCard(BuildContext context) {
+  Widget _generalCard(BuildContext context, AppState state) {
+    final startupOn = state.startupStatus?.enabled ?? _launchAtStartup;
     return PanelCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -348,6 +356,21 @@ class _SettingsPageState extends State<SettingsPage> {
           const SizedBox(height: 8),
           _switchRow(
             context,
+            '开机自动启动',
+            '登录 Windows 后自动打开 CloudLens，可在「任务管理器 → 启动」里随时关闭',
+            startupOn,
+            _startupBusy ? (value) {} : (value) => _toggleStartup(value),
+          ),
+          if (state.startupStatus?.message != null)
+            Padding(
+              padding: const EdgeInsets.only(left: 2, bottom: 4),
+              child: Text(
+                state.startupStatus!.message!,
+                style: const TextStyle(fontSize: 10.5, color: kDanger),
+              ),
+            ),
+          _switchRow(
+            context,
             '上传完成时弹出桌面通知',
             '右下角自绘小窗，点击可回到 CloudLens',
             _notifyUpload,
@@ -363,6 +386,29 @@ class _SettingsPageState extends State<SettingsPage> {
         ],
       ),
     );
+  }
+
+  Future<void> _toggleStartup(bool value) async {
+    final state = context.read<AppState>();
+    setState(() {
+      _startupBusy = true;
+      _launchAtStartup = value;
+    });
+    try {
+      final status = await state.setStartup(value);
+      if (!mounted) return;
+      setState(() => _launchAtStartup = status.enabled);
+      final message = status.message;
+      if (message != null) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _launchAtStartup = !value);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('设置开机启动失败：$e')));
+    } finally {
+      if (mounted) setState(() => _startupBusy = false);
+    }
   }
 
   Widget _switchRow(BuildContext context, String title, String subtitle, bool value, ValueChanged<bool> onChanged) {
@@ -601,7 +647,7 @@ class _SettingsPageState extends State<SettingsPage> {
         children: [
           const SectionHeader(title: '关于 CloudLens'),
           const SizedBox(height: 16),
-          _row(context, '版本', '1.2.4'),
+          _row(context, '版本', '1.2.6'),
           _row(context, 'Rust 引擎', '本地 127.0.0.1'),
           _row(context, 'WinFsp', state.winfspInstalled ? '已安装' : '未安装'),
           _row(context, '当前账号', state.currentAccount?.email ?? '未登录'),

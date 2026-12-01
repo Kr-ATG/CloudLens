@@ -33,6 +33,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 url = "2"
 urlencoding = "2"
 uuid = { version = "1", features = ["v4", "serde"] }
+windows = { version = "0.58", features = ["ApplicationModel", "Foundation"] }
 winfsp = "0.13"
 winfsp-sys = "0.12"
 winreg = "0.55"

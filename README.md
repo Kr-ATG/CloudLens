@@ -40,6 +40,7 @@ CloudLens 自己实现 `GetVolumeInfo`，把 Google Drive API 返回的 `storage
 - **传输中心**：上传/下载队列、实时进度、速度、失败原因；上传使用 Google 可续传接口。
 - **多账号**：保存多个 Google 账号，随时切换。
 - **安全存储**：OAuth 令牌存入 Windows 凭据管理器（Credential Manager），不落明文。
+- **开机自动启动（新）**：设置页「通用」里一键开关，登录 Windows 后自动启动 CloudLens；MSIX 版通过系统 StartupTask 注册，可在「任务管理器 → 启动」里随时关闭。
 - **演示模式**：内置 `demo@cloudlens.local` 账号，无需 Google 登录即可体验 5 TB 仪表盘、文件列表和虚拟盘。
 
 ## 界面

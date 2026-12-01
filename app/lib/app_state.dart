@@ -36,6 +36,7 @@ class AppState extends ChangeNotifier {
 
   SyncStatusInfo? syncStatus;
   ShellMenuStatus? menuStatus;
+  StartupStatus? startupStatus;
   String? lastShellMessage;
 
   Timer? _shellTimer;
@@ -453,6 +454,25 @@ class AppState extends ChangeNotifier {
     menuStatus = ShellMenuStatus.fromJson(json);
     notifyListeners();
     return menuStatus!;
+  }
+
+  Future<void> refreshStartupStatus() async {
+    try {
+      startupStatus = StartupStatus.fromJson(
+        await api.get('/api/startup') as Map<String, dynamic>,
+      );
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<StartupStatus> setStartup(bool enabled) async {
+    final json =
+        await api.put('/api/startup', {'enabled': enabled})
+            as Map<String, dynamic>;
+    startupStatus = StartupStatus.fromJson(json);
+    settings.ui.launchAtStartup = startupStatus!.enabled;
+    notifyListeners();
+    return startupStatus!;
   }
 
   Future<void> _pollShell() async {
