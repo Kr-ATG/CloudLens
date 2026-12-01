@@ -4,16 +4,17 @@
 
 仓库地址：<https://github.com/Kr-ATG/CloudLens>
 
-CloudLens 是一个 **Flutter + Rust** 的 Windows 桌面应用：Rust 引擎直连 Google Drive API 读取真实配额，并通过 **WinFsp** 把云盘挂载成本地盘；Flutter 负责仪表盘、文件管理、传输队列和设置界面。1.1 起内置 **Word / Excel / PPT 编辑器**、**Windows 右键菜单**和**本地文件夹自动同步**。
+CloudLens 是一个 **Flutter + Rust** 的 Windows 桌面应用：Rust 引擎直连 Google Drive API 读取真实配额，并通过 **WinFsp** 把云盘挂载成本地盘；Flutter 负责仪表盘、文件管理、传输队列和设置界面。1.1 起内置 **Word / Excel / PPT 编辑器**、**Windows 右键菜单**和**本地文件夹自动同步**；1.2 增加 **MSIX 安装包**、**Win11 新版右键菜单**、**自绘托盘菜单**、**上传完成桌面通知**与自动刷新。
 
 ## 下载安装
 
 | 版本 | 文件 | 说明 |
 | --- | --- | --- |
-| **安装版（推荐）** | `CloudLens-Setup-1.1.0.exe` | 无边框极简界面：图标 + 安装位置 + 一个「安装」按钮，没有向导页；系统缺少 WinFsp 虚拟盘驱动时会自动装好，带开始菜单快捷方式与卸载项 |
+| **MSIX（推荐）** | `CloudLens-1.2.0.msix` | Windows 11 22H2+：带包标识，右键菜单直接进入**新版菜单**（不是「显示更多选项」）；首次安装需运行 `install-msix.ps1` 导入自签名证书 |
+| **安装版** | `CloudLens-Setup-1.2.0.exe` | 无边框极简安装器；系统缺少 WinFsp 驱动时自动安装；右键菜单在 Win11 的「显示更多选项」里 |
 | **便携版** | `CloudLens-portable.zip` | 解压即用，不写注册表；挂载前需手动安装包内 `installers\WinFsp-2.1.25156.msi` |
 
-到 [Releases](https://github.com/Kr-ATG/CloudLens/releases/latest) 下载最新版本。系统要求：Windows 10/11 x64。
+到 [Releases](https://github.com/Kr-ATG/CloudLens/releases/latest) 下载最新版本。系统要求：Windows 10/11 x64（新版右键菜单需要 Windows 11 22H2+）。
 
 ![CloudLens 仪表盘](docs/screenshot-dashboard.png)
 
@@ -33,6 +34,11 @@ CloudLens 自己实现 `GetVolumeInfo`，把 Google Drive API 返回的 `storage
   - Excel：单元格编辑、公式栏、多工作表（新建 / 重命名 / 复制 / 删除）、行列增删、列宽；
   - PPT：幻灯片列表、16:9 预览、文本框编辑、项目符号与缩进、复制 / 删除 / 上下移动幻灯片。
 - **Windows 右键菜单（新）**：安装后可以在资源管理器里右键**任意文件、文件夹或文件夹空白处**选择「上传到 CloudLens 云盘」；右键 `.docx` / `.xlsx` / `.pptx` 可以直接「用 CloudLens 打开并编辑」。
+  - **MSIX 版**：通过包清单注册 `IExplorerCommand`，菜单项直接出现在 **Windows 11 新版右键菜单**里；
+  - 安装版 / 便携版：注册 HKCU 动词，在 Win11 的「显示更多选项」里（`Shift + 右键` 直接展开）。
+- **托盘与自绘菜单（新）**：引擎常驻托盘图标；右键托盘弹出**自绘深色圆角菜单**（显示 / 隐藏、打开文档、传输中心、立即同步、退出），支持鼠标悬停、方向键 + 回车、Esc 关闭。点窗口关闭按钮默认隐藏到托盘，从托盘菜单真正退出。
+- **上传完成通知（新）**：上传结束（成功或失败）时在右下角弹出**自绘通知小窗**（非系统 Toast），显示文件名、大小与状态，点击回到主界面；可单独开关通知与提示音。
+- **自动刷新（新）**：文件列表在传输完成、切回「文件」页或每隔几秒自动静默刷新，不再需要手动点刷新按钮；传输页也实时更新。
 - **自动同步（新）**：指定一个本地文件夹（默认 `%USERPROFILE%\CloudLens`），引擎按设定的间隔扫描，新增或修改的文件自动镜像上传到云端同名文件夹；文档保存时也会自动同步回 Google Drive。
 - **传输中心**：上传/下载队列、实时进度、速度、失败原因；上传使用 Google 可续传接口。
 - **多账号**：保存多个 Google 账号，随时切换。
@@ -108,7 +114,8 @@ powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 
 - `dist\CloudLens\`：可直接运行的便携目录（`cloudlens.exe` + `cloudlens-engine.exe` + `winfsp-x64.dll` + 离线 WinFsp 安装包）
 - `dist\CloudLens-portable.zip`：便携压缩包
-- `dist\CloudLens-Setup-1.1.0.exe`：单文件安装程序（外壳由 Rust 编译，内嵌 Inno 静默安装包；需要 Inno Setup 6 + Rust）
+- `dist\CloudLens-Setup-1.2.0.exe`：单文件安装程序（外壳由 Rust 编译，内嵌 Inno 静默安装包；需要 Inno Setup 6 + Rust）
+- `dist\CloudLens-1.2.0.msix`：MSIX 安装包（自签名，配套 `.cer` 与 `install-msix.ps1`）
 
 安装程序分两层：`scripts/installer.iss` 负责真正的文件复制、快捷方式、卸载项与 WinFsp 安装，`installer/`（Rust）只负责那个无边框的极简界面，运行时把内层包解到临时目录并用 `/VERYSILENT` 调用。
 
@@ -148,10 +155,12 @@ powershell -ExecutionPolicy Bypass -File scripts\dev.ps1
 3. 打开「此电脑」，X: 的容量条会显示 5 TB；可以浏览文件夹、打开/复制文件。
 4. 上传/下载/删除等写操作在「文件」页完成（当前虚拟盘为只读）。
 5. 进入「文档」页新建 Word / Excel / PPT，或在「文件」页双击云端 Office 文档直接编辑；保存时自动上传回 Google Drive。
-6. 到「设置 → 资源管理器右键菜单」点「安装右键菜单」，之后可以在资源管理器里右键文件 / 文件夹上传，或右键 Office 文档用 CloudLens 打开编辑。
+6. 到「设置 → 资源管理器右键菜单」安装右键菜单（MSIX 版已自动启用新版菜单），之后可以在资源管理器里右键文件 / 文件夹上传，或右键 Office 文档用 CloudLens 打开编辑。
 7. 到「设置 → 自动同步到云盘」选择本地文件夹并开启，CloudLens 会按间隔把新增/修改的文件镜像上传到云端。
+8. 关闭窗口会隐藏到托盘；右键托盘图标打开自绘菜单，可显示主界面、打开文档、查看传输、立即同步或退出。
+9. 上传完成时右下角会弹出通知并播放提示音，可在「设置 → 通用」里单独关闭。
 
-> Windows 11 的新版右键菜单只接受带 MSIX 包标识的应用扩展。CloudLens 是未打包的桌面程序，所以菜单项出现在「显示更多选项」里（`Shift + 右键` 可直接展开）——这是系统限制，WinRAR / 7-Zip 等桌面程序同样如此。
+> Windows 11 的新版右键菜单只接受带 MSIX 包标识的应用扩展。CloudLens 的 MSIX 版通过清单注册 `IExplorerCommand`，所以菜单项直接出现在新版菜单里；安装版 / 便携版没有包标识，菜单项会出现在「显示更多选项」里（`Shift + 右键` 可直接展开）——这是系统限制，WinRAR / 7-Zip 等桌面程序同样如此。
 
 ## 目录结构
 
@@ -176,12 +185,18 @@ CloudLens/
 │   │   ├── office/              # OOXML 读写（docx / xlsx / pptx）
 │   │   ├── sync.rs              # 本地 → 云端自动同步
 │   │   ├── shell.rs             # Windows 右键菜单注册 / 待处理队列
+│   │   ├── tray.rs              # 托盘图标 / 动作队列
+│   │   ├── tray_menu.rs         # 自绘托盘右键菜单
+│   │   ├── notify.rs            # 自绘上传完成通知 + 提示音
 │   │   ├── mount/               # WinFsp 虚拟盘
 │   │   ├── transfers.rs         # 传输队列
 │   │   └── config.rs            # 设置与数据目录
 │   ├── assets/templates/        # 新建文档使用的空白 Office 模板
 │   └── examples/                # mount_probe / office_probe 自检程序
+├── shell_ext/                   # Win11 新版右键菜单 COM 扩展（C++）
+├── msix/                        # MSIX 清单与磁贴图标
 ├── scripts/build.ps1            # 一键构建 + 打包 + 生成安装程序
+├── scripts/build-msix.ps1       # 生成签名 MSIX + 安装脚本
 ├── scripts/dev.ps1              # 开发模式
 ├── scripts/installer.iss        # 内层安装包脚本（Inno Setup，由外壳静默调用）
 ├── scripts/installer/           # 旧版向导插图（保留备用）
@@ -223,6 +238,7 @@ CloudLens/
 | GET | `/api/sync/status` | 自动同步状态 |
 | POST | `/api/sync/run` | 立即同步 |
 | POST | `/api/sync/reset` | 清空同步记录 |
+| GET | `/api/tray/poll` | 托盘菜单触发的动作（打开文档 / 传输中心 / 退出） |
 | GET | `/api/shell/status` | 右键菜单与待处理队列状态 |
 | POST | `/api/shell/menu` | 安装 / 卸载右键菜单 |
 | POST | `/api/shell/upload` | 右键上传入口 |
@@ -244,7 +260,12 @@ CloudLens/
   - Word：段落级格式（标题 / 列表 / 对齐 / 加粗等），编辑已有段落的文字时，段内混合的局部格式会合并成第一个 run 的格式；不支持图片、页眉页脚、脚注。
   - Excel：值、公式、工作表、列宽、合并单元格会保留；不支持图表、透视表、条件格式的可视化编辑（这些对象仍原样保存在文件里）。
   - PPT：只编辑文本框内容与段落层级，新增幻灯片通过复制现有页实现；不支持插入图片、形状、动画。
-- **右键菜单在 Win11 的「显示更多选项」里**：未打包桌面程序的系统限制；Windows 10 会直接显示在右键菜单中。
+- **右键菜单**：
+  - MSIX 版带包标识，菜单项直接出现在 Windows 11 新版菜单里（需要 Windows 11 22H2+）；
+  - 安装版 / 便携版没有包标识，菜单项在「显示更多选项」里，这是 Windows 的系统限制；
+  - Explorer 原生菜单的**外观由系统绘制**，第三方无法改；CloudLens 自己的 UI 体现在托盘菜单、上传通知和编辑器里。
+- **MSIX 使用自签名证书**：仓库不包含代码签名证书。`build-msix.ps1` 会在本机生成 `CN=CloudLens` 自签名证书并签名；安装时需要运行 `install-msix.ps1` 把证书导入「受信任人」（管理员）。正式分发请换成受信任的代码签名证书。
+- **MSIX 不能安装驱动**：WinFsp 是内核驱动，仍需单独安装（安装版会自动装；MSIX / 便携版需要手动运行包内 `installers\WinFsp-2.1.25156.msi`）。未安装时仪表盘、文档、同步、右键菜单都可用，只有「挂载虚拟盘」不可用。
 - Google Docs/Sheets/Slides 是云端原生格式，`alt=media` 不能直接读取二进制；下载这类文件会失败，需用「在网页打开」。
 - WinFsp 只支持 Windows；Linux/macOS 可复用 Rust 引擎的 Google API 部分，但挂载层需换 FUSE。
 - 演示模式的数据是内置假数据，不会访问 Google。
@@ -261,6 +282,7 @@ CloudLens/
 
 - **WinFsp 2.1.25156**（GPLv3 + FLOSS 例外）：Windows 文件系统代理驱动，提供虚拟盘能力。安装包内附带的是官方未修改的 MSI，只在系统缺少驱动时安装；源码与许可见 <https://github.com/winfsp/winfsp>、<https://winfsp.dev/>。
 - **Inno Setup 6**：只在构建阶段用于生成安装程序，不随产物分发。
+- **Windows SDK**（`makeappx.exe` / `signtool.exe`）与 **MSVC**：只在构建 MSIX 和右键菜单扩展时使用。
 - **安装向导简体中文语言文件**：来自 [kira-96/Inno-Setup-Chinese-Simplified-Translation](https://github.com/kira-96/Inno-Setup-Chinese-Simplified-Translation)，放在 `scripts/lang/`。
 - Rust crates：`zip`（OOXML 包读写）、`quick-xml`（XML 解析）、`winreg`（右键菜单注册）。空白 Office 模板由 python-docx / openpyxl / python-pptx 生成后内嵌到引擎里。
 

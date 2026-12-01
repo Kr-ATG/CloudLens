@@ -4,12 +4,19 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
+import 'package:window_manager/legacy.dart';
 
 import 'api.dart';
+import 'engine_manager.dart';
 import 'models/office.dart';
 
 class AppState extends ChangeNotifier {
-  AppState(this.api);
+  AppState(this.api) {
+    instance = this;
+  }
+
+  /// 供窗口关闭监听等非 Widget 场景读取当前设置。
+  static AppState? instance;
 
   final ApiClient api;
 
@@ -37,6 +44,9 @@ class AppState extends ChangeNotifier {
 
   final List<String> _pendingOpens = [];
   Timer? _shellTimer;
+
+  /// 托盘菜单触发的动作（docs / transfers）。
+  final ValueNotifier<String?> trayCommand = ValueNotifier(null);
 
   Timer? _transferTimer;
   Timer? _quotaTimer;
@@ -407,8 +417,22 @@ class AppState extends ChangeNotifier {
   // 资源管理器右键菜单
   // -------------------------------------------------------------------------
 
-  Future<void> refreshShellStatus() async {
+  /// 以管理员身份安装安装目录里的 WinFsp 驱动（MSIX / 便携版用）。
+  Future<void> installWinfsp() async {
+    await api.post('/api/winfsp/install');
+    await Future<void>.delayed(const Duration(seconds: 3));
+    await refreshHealth();
+  }
+
+  Future<void> refreshHealth() async {
     try {
+      final health = await api.get('/api/health') as Map<String, dynamic>;
+      winfspInstalled = health['winfsp_installed'] ?? false;
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> refreshShellStatus() async {    try {
       final json = await api.get('/api/shell/status') as Map<String, dynamic>;
       menuStatus = ShellMenuStatus.fromJson((json['menu'] as Map<String, dynamic>?) ?? const {});
       syncStatus = SyncStatusInfo.fromJson((json['sync'] as Map<String, dynamic>?) ?? const {});
@@ -428,12 +452,36 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> _pollShell() async {
+    await _pollTray();
     if (!loggedIn) return;
     try {
       final pending = ShellPending.fromJson(await api.get('/api/shell/pending') as Map<String, dynamic>);
       if (pending.opens.isEmpty && pending.uploads.isEmpty) return;
       await _handlePending(pending);
     } catch (_) {}
+  }
+
+  Future<void> _pollTray() async {
+    try {
+      final json = await api.get('/api/tray/poll') as Map<String, dynamic>;
+      for (final action in (json['actions'] as List<dynamic>? ?? [])) {
+        final name = action.toString();
+        if (name == 'quit') {
+          await quitApp();
+          return;
+        }
+        trayCommand.value = name;
+      }
+    } catch (_) {}
+  }
+
+  /// 真正退出：先停掉引擎（托盘图标随之消失），再销毁窗口。
+  Future<void> quitApp() async {
+    try {
+      await windowManager.setPreventClose(false);
+    } catch (_) {}
+    await EngineManager.instance.shutdown();
+    await windowManager.destroy();
   }
 
   Future<void> _handlePending(ShellPending pending) async {
@@ -474,6 +522,8 @@ class AppState extends ChangeNotifier {
     _transferTimer?.cancel();
     _quotaTimer?.cancel();
     _shellTimer?.cancel();
+    trayCommand.dispose();
+    if (identical(instance, this)) instance = null;
     super.dispose();
   }
 }

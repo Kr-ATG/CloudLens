@@ -263,6 +263,52 @@ pub fn cli_uninstall_menu() -> Result<()> {
     Ok(())
 }
 
+fn wide(text: &str) -> Vec<u16> {
+    text.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+/// 以管理员身份静默安装安装包目录里的 WinFsp MSI（MSIX / 便携版用）。
+pub fn install_winfsp() -> Result<()> {    let exe = std::env::current_exe()?;
+    let dir = exe
+        .parent()
+        .ok_or_else(|| anyhow::anyhow!("无法定位程序目录"))?;
+    let installers = dir.join("installers");
+    let msi = std::fs::read_dir(&installers)
+        .ok()
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .find(|path| {
+            path.extension()
+                .map(|ext| ext.to_string_lossy().eq_ignore_ascii_case("msi"))
+                .unwrap_or(false)
+                && path
+                    .file_name()
+                    .map(|name| name.to_string_lossy().to_lowercase().starts_with("winfsp"))
+                    .unwrap_or(false)
+        })
+        .ok_or_else(|| anyhow::anyhow!("安装目录里没有找到 WinFsp 安装包"))?;
+
+    let operation = wide("runas");
+    let file = wide("msiexec");
+    let parameters = wide(&format!("/i \"{}\" /qn /norestart", msi.display()));
+    let result = unsafe {
+        ShellExecuteW(
+            0,
+            operation.as_ptr(),
+            file.as_ptr(),
+            parameters.as_ptr(),
+            std::ptr::null(),
+            1,
+        )
+    };
+    if result as isize <= 32 {
+        anyhow::bail!("启动 WinFsp 安装程序失败（可能取消了 UAC 授权）");
+    }
+    Ok(())
+}
+
 // ---------------------------------------------------------------------------
 // 窗口聚焦
 // ---------------------------------------------------------------------------
@@ -274,6 +320,19 @@ unsafe extern "system" {
     fn ShowWindow(hwnd: isize, cmd: i32) -> i32;
     fn SetForegroundWindow(hwnd: isize) -> i32;
     fn IsIconic(hwnd: isize) -> i32;
+}
+
+#[cfg(windows)]
+#[link(name = "shell32")]
+unsafe extern "system" {
+    fn ShellExecuteW(
+        hwnd: isize,
+        operation: *const u16,
+        file: *const u16,
+        parameters: *const u16,
+        directory: *const u16,
+        show: i32,
+    ) -> isize;
 }
 
 #[cfg(windows)]

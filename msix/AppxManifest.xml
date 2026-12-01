@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
+  xmlns:desktop10="http://schemas.microsoft.com/appx/manifest/desktop/windows10/10"
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+  IgnorableNamespaces="uap rescap desktop4 desktop10 com">
+
+  <Identity
+    Name="KrATG.CloudLens"
+    Publisher="CN=CloudLens"
+    Version="1.2.0.0"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>CloudLens 云镜</DisplayName>
+    <PublisherDisplayName>Kr-ATG</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <Description>Google Drive 真实配额、Office 文档编辑与自动同步</Description>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="zh-CN" />
+    <Resource Language="en-US" />
+  </Resources>
+
+  <Applications>
+    <Application Id="App" Executable="cloudlens.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="CloudLens 云镜"
+        Description="Google Drive 真实配额、Office 文档编辑与自动同步"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile
+          Wide310x150Logo="Assets\Wide310x150Logo.png"
+          Square310x310Logo="Assets\Square310x310Logo.png"
+          ShortName="CloudLens" />
+      </uap:VisualElements>
+
+      <Extensions>
+        <!-- 新版 Windows 11 右键菜单的 COM 处理器（由 dllhost 代理加载） -->
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:SurrogateServer DisplayName="CloudLens 右键菜单">
+              <com:Class Id="A3B7C1D2-4E5F-4A6B-9C8D-0E1F2A3B4C5D" Path="cloudlens-shell.dll" ThreadingModel="STA" />
+              <com:Class Id="B4C8D2E3-5F60-4B7C-8D9E-1F2A3B4C5D6E" Path="cloudlens-shell.dll" ThreadingModel="STA" />
+            </com:SurrogateServer>
+          </com:ComServer>
+        </com:Extension>
+
+        <desktop4:Extension Category="windows.fileExplorerContextMenus">
+          <desktop4:FileExplorerContextMenus>
+            <desktop10:ItemType Type="*">
+              <desktop10:Verb Id="CloudLensUpload" Clsid="A3B7C1D2-4E5F-4A6B-9C8D-0E1F2A3B4C5D" />
+            </desktop10:ItemType>
+            <desktop10:ItemType Type="Directory">
+              <desktop10:Verb Id="CloudLensUpload" Clsid="A3B7C1D2-4E5F-4A6B-9C8D-0E1F2A3B4C5D" />
+            </desktop10:ItemType>
+            <desktop10:ItemType Type="Directory\Background">
+              <desktop10:Verb Id="CloudLensUpload" Clsid="A3B7C1D2-4E5F-4A6B-9C8D-0E1F2A3B4C5D" />
+            </desktop10:ItemType>
+            <desktop10:ItemType Type="Drive">
+              <desktop10:Verb Id="CloudLensUpload" Clsid="A3B7C1D2-4E5F-4A6B-9C8D-0E1F2A3B4C5D" />
+            </desktop10:ItemType>
+            <desktop10:ItemType Type=".docx">
+              <desktop10:Verb Id="CloudLensOpen" Clsid="B4C8D2E3-5F60-4B7C-8D9E-1F2A3B4C5D6E" />
+            </desktop10:ItemType>
+            <desktop10:ItemType Type=".docm">
+              <desktop10:Verb Id="CloudLensOpen" Clsid="B4C8D2E3-5F60-4B7C-8D9E-1F2A3B4C5D6E" />
+            </desktop10:ItemType>
+            <desktop10:ItemType Type=".xlsx">
+              <desktop10:Verb Id="CloudLensOpen" Clsid="B4C8D2E3-5F60-4B7C-8D9E-1F2A3B4C5D6E" />
+            </desktop10:ItemType>
+            <desktop10:ItemType Type=".xlsm">
+              <desktop10:Verb Id="CloudLensOpen" Clsid="B4C8D2E3-5F60-4B7C-8D9E-1F2A3B4C5D6E" />
+            </desktop10:ItemType>
+            <desktop10:ItemType Type=".pptx">
+              <desktop10:Verb Id="CloudLensOpen" Clsid="B4C8D2E3-5F60-4B7C-8D9E-1F2A3B4C5D6E" />
+            </desktop10:ItemType>
+            <desktop10:ItemType Type=".pptm">
+              <desktop10:Verb Id="CloudLensOpen" Clsid="B4C8D2E3-5F60-4B7C-8D9E-1F2A3B4C5D6E" />
+            </desktop10:ItemType>
+          </desktop4:FileExplorerContextMenus>
+        </desktop4:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

@@ -30,7 +30,6 @@ class TransfersPage extends StatelessWidget {
                       style: const TextStyle(fontSize: 11, color: kSuccess)),
                 ),
               const Spacer(),
-              IconButton(onPressed: () => state.refreshTransfers(), icon: const Icon(Icons.refresh_rounded, size: 20)),
               TextButton.icon(
                 onPressed: () async {
                   await state.api.post('/api/transfers/clear', {});

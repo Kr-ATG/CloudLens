@@ -246,10 +246,32 @@ class _MountPageState extends State<MountPage> {
           _check(context, state.mount.running, '虚拟盘状态', state.mount.running ? '${state.mount.driveLetter} 运行中' : '未挂载'),
           const SizedBox(height: 16),
           if (!state.winfspInstalled)
-            OutlinedButton.icon(
-              onPressed: () => openUrl('https://winfsp.dev/rel/'),
-              icon: const Icon(Icons.download_rounded, size: 17),
-              label: const Text('下载 WinFsp'),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.icon(
+                  onPressed: () async {
+                    try {
+                      await state.installWinfsp();
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(state.winfspInstalled ? 'WinFsp 已安装' : '安装程序已启动，请在弹出的 UAC 窗口中确认')),
+                      );
+                    } catch (e) {
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('安装失败：$e')));
+                    }
+                  },
+                  icon: const Icon(Icons.download_for_offline_outlined, size: 17),
+                  label: const Text('一键安装 WinFsp'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => openUrl('https://winfsp.dev/rel/'),
+                  icon: const Icon(Icons.open_in_new, size: 17),
+                  label: const Text('下载 WinFsp'),
+                ),
+              ],
             ),
         ],
       ),

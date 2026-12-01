@@ -79,6 +79,10 @@ pub struct UiSettings {
     pub language: String,
     pub minimize_to_tray: bool,
     pub launch_at_startup: bool,
+    /// 上传完成后弹出自绘桌面通知。
+    pub notify_upload_done: bool,
+    /// 通知出现时播放提示音。
+    pub notify_sound: bool,
 }
 
 impl Default for UiSettings {
@@ -88,6 +92,8 @@ impl Default for UiSettings {
             language: "zh".into(),
             minimize_to_tray: true,
             launch_at_startup: false,
+            notify_upload_done: true,
+            notify_sound: true,
         }
     }
 }

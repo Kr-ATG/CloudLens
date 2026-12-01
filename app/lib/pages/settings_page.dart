@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../app_state.dart';
 import '../theme.dart';
+import '../utils.dart';
 import '../widgets/common.dart';
 import 'oauth_setup_page.dart';
 
@@ -23,6 +24,8 @@ class _SettingsPageState extends State<SettingsPage> {
   late bool _syncEnabled;
   late String _syncDir;
   late int _syncInterval;
+  late bool _notifyUpload;
+  late bool _notifySound;
   late final TextEditingController _syncRemote;
   bool _busy = false;
   bool _menuBusy = false;
@@ -37,6 +40,8 @@ class _SettingsPageState extends State<SettingsPage> {
     _syncEnabled = s.sync.enabled;
     _syncDir = s.sync.localDir;
     _syncInterval = s.sync.intervalSecs;
+    _notifyUpload = s.ui.notifyUploadDone;
+    _notifySound = s.ui.notifySound;
     _syncRemote = TextEditingController(text: s.sync.remoteFolder);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<AppState>().refreshSyncStatus();
@@ -74,6 +79,8 @@ class _SettingsPageState extends State<SettingsPage> {
       state.settings.sync.localDir = _syncDir;
       state.settings.sync.remoteFolder = _syncRemote.text.trim().isEmpty ? 'CloudLens 同步' : _syncRemote.text.trim();
       state.settings.sync.intervalSecs = _syncInterval;
+      state.settings.ui.notifyUploadDone = _notifyUpload;
+      state.settings.ui.notifySound = _notifySound;
       await state.saveSettings(state.settings);
       await state.refreshSyncStatus();
       if (mounted) {
@@ -336,6 +343,43 @@ class _SettingsPageState extends State<SettingsPage> {
           const SizedBox(height: 14),
           Text('提示：请避开 Google Drive 官方客户端占用的 G: 盘符。',
               style: TextStyle(fontSize: 11.5, color: Theme.of(context).colorScheme.onSurface.withOpacity(0.45))),
+          const SizedBox(height: 16),
+          Divider(height: 1, color: Theme.of(context).colorScheme.outline.withOpacity(0.5)),
+          const SizedBox(height: 8),
+          _switchRow(
+            context,
+            '上传完成时弹出桌面通知',
+            '右下角自绘小窗，点击可回到 CloudLens',
+            _notifyUpload,
+            (value) => setState(() => _notifyUpload = value),
+          ),
+          _switchRow(
+            context,
+            '播放提示音',
+            '通知出现时播放一声轻提示',
+            _notifySound,
+            (value) => setState(() => _notifySound = value),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _switchRow(BuildContext context, String title, String subtitle, bool value, ValueChanged<bool> onChanged) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                Text(subtitle, style: TextStyle(fontSize: 10.5, color: Theme.of(context).colorScheme.onSurface.withOpacity(0.42))),
+              ],
+            ),
+          ),
+          Switch(value: value, onChanged: onChanged),
         ],
       ),
     );
@@ -448,7 +492,8 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Widget _menuCard(BuildContext context, AppState state) {
     final menu = state.menuStatus;
-    final installed = menu?.installed ?? false;
+    final packaged = isPackagedApp;
+    final installed = packaged || (menu?.installed ?? false);
     return PanelCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -466,9 +511,13 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
               ),
               const SizedBox(width: 8),
-              Text(
-                installed ? '已安装到当前用户（无需管理员权限）' : '未安装',
-                style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurface.withOpacity(0.6)),
+              Expanded(
+                child: Text(
+                  packaged
+                      ? 'MSIX 安装：Windows 11 新版右键菜单已启用'
+                      : (installed ? '已安装到当前用户（无需管理员权限）' : '未安装'),
+                  style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurface.withOpacity(0.6)),
+                ),
               ),
             ],
           ),
@@ -491,31 +540,35 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           const SizedBox(height: 12),
           Text(
-            menu?.win11Note ?? 'Windows 11 会把桌面程序的右键菜单放在「显示更多选项」里（Shift + 右键可直接展开）。',
+            packaged
+                ? '当前是 MSIX 安装包，右键菜单由系统清单注册，会直接出现在 Windows 11 的新版菜单里。'
+                : (menu?.win11Note ?? 'Windows 11 会把桌面程序的右键菜单放在「显示更多选项」里（Shift + 右键可直接展开）。'),
             style: TextStyle(fontSize: 11.5, height: 1.55, color: Theme.of(context).colorScheme.onSurface.withOpacity(0.45)),
           ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              FilledButton.icon(
-                onPressed: _menuBusy ? null : () => _toggleMenu(true),
-                icon: const Icon(Icons.add_link, size: 16),
-                label: const Text('安装右键菜单'),
-              ),
-              const SizedBox(width: 8),
-              OutlinedButton.icon(
-                onPressed: _menuBusy ? null : () => _toggleMenu(false),
-                icon: const Icon(Icons.link_off, size: 16),
-                label: const Text('卸载'),
+          if (!packaged) ...[
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                FilledButton.icon(
+                  onPressed: _menuBusy ? null : () => _toggleMenu(true),
+                  icon: const Icon(Icons.add_link, size: 16),
+                  label: const Text('安装右键菜单'),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton.icon(
+                  onPressed: _menuBusy ? null : () => _toggleMenu(false),
+                  icon: const Icon(Icons.link_off, size: 16),
+                  label: const Text('卸载'),
+                ),
+              ],
+            ),
+            if (menu != null) ...[
+              const SizedBox(height: 10),
+              SelectableText(
+                '程序：${menu.engineExe}',
+                style: TextStyle(fontSize: 10.5, color: Theme.of(context).colorScheme.onSurface.withOpacity(0.35)),
               ),
             ],
-          ),
-          if (menu != null) ...[
-            const SizedBox(height: 10),
-            SelectableText(
-              '程序：${menu.engineExe}',
-              style: TextStyle(fontSize: 10.5, color: Theme.of(context).colorScheme.onSurface.withOpacity(0.35)),
-            ),
           ],
         ],
       ),
@@ -548,7 +601,7 @@ class _SettingsPageState extends State<SettingsPage> {
         children: [
           const SectionHeader(title: '关于 CloudLens'),
           const SizedBox(height: 16),
-          _row(context, '版本', '1.1.0'),
+          _row(context, '版本', '1.2.0'),
           _row(context, 'Rust 引擎', '本地 127.0.0.1'),
           _row(context, 'WinFsp', state.winfspInstalled ? '已安装' : '未安装'),
           _row(context, '当前账号', state.currentAccount?.email ?? '未登录'),

@@ -59,6 +59,7 @@ impl TransferManager {
             .map(|s| s.to_string_lossy().to_string())
             .unwrap_or_else(|| "未命名文件".into());
         let total = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+        let notify_name = name.clone();
         let transfer = Transfer {
             id: id.clone(),
             name,
@@ -100,15 +101,21 @@ impl TransferManager {
                 });
             });
             match result {
-                Ok(entry) => Self::update(&items, &tid, |t| {
-                    t.status = "done".into();
-                    t.done_bytes = t.total_bytes;
-                    t.remote_id = Some(entry.id);
-                }),
-                Err(e) => Self::update(&items, &tid, |t| {
-                    t.status = "error".into();
-                    t.error = Some(e.to_string());
-                }),
+                Ok(entry) => {
+                    Self::update(&items, &tid, |t| {
+                        t.status = "done".into();
+                        t.done_bytes = t.total_bytes;
+                        t.remote_id = Some(entry.id);
+                    });
+                    crate::notify::upload_finished(&notify_name, total, true);
+                }
+                Err(e) => {
+                    Self::update(&items, &tid, |t| {
+                        t.status = "error".into();
+                        t.error = Some(e.to_string());
+                    });
+                    crate::notify::upload_finished(&notify_name, total, false);
+                }
             }
         });
         id
@@ -132,6 +139,7 @@ impl TransferManager {
         } else {
             std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0)
         };
+        let notify_name = name.clone();
         let transfer = Transfer {
             id: id.clone(),
             name: if is_dir {
@@ -184,14 +192,20 @@ impl TransferManager {
             });
             let result = crate::sync::upload_tree(client, parent, local, progress);
             match result {
-                Ok(()) => Self::update(&items, &tid, |t| {
-                    t.status = "done".into();
-                    t.done_bytes = t.total_bytes;
-                }),
-                Err(e) => Self::update(&items, &tid, |t| {
-                    t.status = "error".into();
-                    t.error = Some(format!("{e:#}"));
-                }),
+                Ok(()) => {
+                    Self::update(&items, &tid, |t| {
+                        t.status = "done".into();
+                        t.done_bytes = t.total_bytes;
+                    });
+                    crate::notify::upload_finished(&notify_name, total, true);
+                }
+                Err(e) => {
+                    Self::update(&items, &tid, |t| {
+                        t.status = "error".into();
+                        t.error = Some(format!("{e:#}"));
+                    });
+                    crate::notify::upload_finished(&notify_name, total, false);
+                }
             }
         });
         id

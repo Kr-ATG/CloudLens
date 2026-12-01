@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -5,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../app_state.dart';
 import '../models/office.dart';
 import '../theme.dart';
+import '../utils.dart';
 import '../widgets/common.dart';
 import 'doc_editor_page.dart';
 
@@ -17,6 +20,7 @@ class DocsPage extends StatefulWidget {
 
 class _DocsPageState extends State<DocsPage> {
   String? _creating;
+  Timer? _timer;
 
   @override
   void initState() {
@@ -26,6 +30,15 @@ class _DocsPageState extends State<DocsPage> {
       state.refreshRecentDocs();
       state.refreshLocalDocs();
     });
+    _timer = Timer.periodic(const Duration(seconds: 8), (_) {
+      if (mounted) _refresh();
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
   }
 
   Future<void> _refresh() async {
@@ -126,8 +139,6 @@ class _DocsPageState extends State<DocsPage> {
                 style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurface.withOpacity(0.45)),
               ),
               const Spacer(),
-              IconButton(onPressed: _refresh, tooltip: '刷新', icon: const Icon(Icons.refresh_rounded, size: 20)),
-              const SizedBox(width: 6),
               OutlinedButton.icon(
                 onPressed: _pickLocal,
                 icon: const Icon(Icons.folder_open_outlined, size: 16),
@@ -136,7 +147,7 @@ class _DocsPageState extends State<DocsPage> {
             ],
           ),
           const SizedBox(height: 22),
-          if (state.menuStatus?.installed != true) ...[
+          if (!isPackagedApp && state.menuStatus?.installed != true) ...[
             _menuBanner(context, state),
             const SizedBox(height: 16),
           ],

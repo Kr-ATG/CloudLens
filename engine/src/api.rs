@@ -98,6 +98,8 @@ pub fn router(state: AppState) -> Router {
         .route("/api/shell/upload", post(shell_upload))
         .route("/api/shell/pending", get(shell_pending))
         .route("/api/shell/ack", post(shell_ack))
+        .route("/api/tray/poll", get(tray_poll))
+        .route("/api/winfsp/install", post(winfsp_install))
         .layer(CorsLayer::permissive())
         .with_state(state)
 }
@@ -761,6 +763,17 @@ async fn shell_ack(
     Json(body): Json<ShellAckBody>,
 ) -> ApiResult<serde_json::Value> {
     shell::ack(&body.opens, &body.uploads);
+    Ok(Json(json!({ "ok": true })))
+}
+
+/// 托盘菜单里需要 Flutter 执行的动作（打开文档 / 传输中心 / 退出）。
+async fn tray_poll(State(_state): State<AppState>) -> ApiResult<serde_json::Value> {
+    Ok(Json(json!({ "actions": crate::tray::take_actions() })))
+}
+
+/// 以管理员身份静默安装安装目录里的 WinFsp MSI。
+async fn winfsp_install(State(_state): State<AppState>) -> ApiResult<serde_json::Value> {
+    shell::install_winfsp()?;
     Ok(Json(json!({ "ok": true })))
 }
 

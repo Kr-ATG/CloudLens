@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -10,7 +12,10 @@ import '../widgets/common.dart';
 import 'doc_editor_page.dart';
 
 class FilesPage extends StatefulWidget {
-  const FilesPage({super.key});
+  const FilesPage({super.key, this.active = true});
+
+  /// 当前是否显示在首页的 IndexedStack 里；切回来时会自动刷新。
+  final bool active;
 
   @override
   State<FilesPage> createState() => _FilesPageState();
@@ -26,23 +31,69 @@ class _FilesPageState extends State<FilesPage> {
   FileItem? _selected;
   String? _searchQuery;
 
+  AppState? _state;
+  Timer? _autoTimer;
+  Timer? _debounce;
+  int _finishedTransfers = 0;
+
   String get _currentId => _stack.last.id;
 
   @override
   void initState() {
     super.initState();
     _load();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final state = context.read<AppState>();
+      _state = state;
+      _finishedTransfers = _countFinished(state.transfers);
+      state.addListener(_onStateChanged);
+      _autoTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+        if (!mounted || !widget.active || _searchQuery != null) return;
+        _load(silent: true);
+      });
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant FilesPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.active && widget.active) {
+      _load(silent: true);
+    }
   }
 
   @override
   void dispose() {
+    _autoTimer?.cancel();
+    _debounce?.cancel();
+    _state?.removeListener(_onStateChanged);
     _search.dispose();
     super.dispose();
   }
 
-  Future<void> _load({bool reset = true}) async {
+  int _countFinished(List<TransferItem> items) =>
+      items.where((t) => t.status == 'done' || t.status == 'error').length;
+
+  /// 传输完成 / 失败后自动刷新当前目录，不用再手动点刷新。
+  void _onStateChanged() {
+    final state = _state;
+    if (state == null) return;
+    final finished = _countFinished(state.transfers);
+    if (finished <= _finishedTransfers) {
+      _finishedTransfers = finished;
+      return;
+    }
+    _finishedTransfers = finished;
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 400), () {
+      if (mounted && _searchQuery == null) _load(silent: true);
+    });
+  }
+
+  Future<void> _load({bool reset = true, bool silent = false}) async {
     final state = context.read<AppState>();
-    if (reset) {
+    if (reset && !silent) {
       setState(() {
         _loading = true;
         _error = null;
@@ -55,13 +106,21 @@ class _FilesPageState extends State<FilesPage> {
         query: _searchQuery,
         pageToken: reset ? null : _nextPage,
       );
+      if (!mounted) return;
       setState(() {
         if (reset) _items = page.items;
         else _items = [..._items, ...page.items];
         _nextPage = page.nextPageToken;
         _loading = false;
+        _error = null;
+        if (_selected != null) {
+          final match = _items.where((e) => e.id == _selected!.id);
+          if (match.isNotEmpty) _selected = match.first;
+        }
       });
     } catch (e) {
+      if (!mounted) return;
+      if (silent) return;
       setState(() {
         _error = e.toString();
         _loading = false;
@@ -302,8 +361,6 @@ class _FilesPageState extends State<FilesPage> {
                 ),
               ),
               const SizedBox(width: 10),
-              IconButton(onPressed: () => _load(), icon: const Icon(Icons.refresh_rounded, size: 20)),
-              const SizedBox(width: 6),
               PopupMenuButton<String>(
                 tooltip: '新建',
                 onSelected: (value) {

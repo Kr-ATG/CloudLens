@@ -232,20 +232,32 @@ class MountSettings {
 }
 
 class UiSettings {
-  UiSettings({this.theme = 'system', this.language = 'zh', this.minimizeToTray = true});
+  UiSettings({
+    this.theme = 'system',
+    this.language = 'zh',
+    this.minimizeToTray = true,
+    this.notifyUploadDone = true,
+    this.notifySound = true,
+  });
   String theme;
   String language;
   bool minimizeToTray;
+  bool notifyUploadDone;
+  bool notifySound;
 
   factory UiSettings.fromJson(Map<String, dynamic> json) => UiSettings(
         theme: json['theme'] ?? 'system',
         language: json['language'] ?? 'zh',
         minimizeToTray: json['minimize_to_tray'] ?? true,
+        notifyUploadDone: json['notify_upload_done'] ?? true,
+        notifySound: json['notify_sound'] ?? true,
       );
   Map<String, dynamic> toJson() => {
         'theme': theme,
         'language': language,
         'minimize_to_tray': minimizeToTray,
+        'notify_upload_done': notifyUploadDone,
+        'notify_sound': notifySound,
       };
 }
 

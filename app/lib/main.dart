@@ -24,6 +24,9 @@ Future<void> main() async {
     await windowManager.show();
     await windowManager.focus();
   });
+  // 关闭按钮默认隐藏到托盘，真正退出走托盘菜单。
+  await windowManager.setPreventClose(true);
+  windowManager.addListener(_WindowCloseListener());
   String? error;
   try {
     await EngineManager.instance.ensureStarted();
@@ -31,6 +34,21 @@ Future<void> main() async {
     error = e.toString();
   }
   runApp(CloudLensApp(startupError: error));
+}
+
+/// 点关闭时：开启「最小化到托盘」就隐藏窗口，否则彻底退出。
+class _WindowCloseListener extends WindowListener {
+  @override
+  void onWindowClose() async {
+    final minimize = AppState.instance?.settings.ui.minimizeToTray ?? true;
+    if (minimize) {
+      await windowManager.hide();
+      return;
+    }
+    await windowManager.setPreventClose(false);
+    await EngineManager.instance.shutdown();
+    await windowManager.destroy();
+  }
 }
 
 class CloudLensApp extends StatelessWidget {

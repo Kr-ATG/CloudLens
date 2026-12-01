@@ -5,11 +5,14 @@ mod auth;
 mod config;
 mod google;
 mod mount;
+mod notify;
 mod office;
 mod shell;
 mod state;
 mod sync;
 mod transfers;
+mod tray;
+mod tray_menu;
 
 use anyhow::Result;
 use std::sync::Mutex;
@@ -41,6 +44,9 @@ fn main() -> Result<()> {
     }
 
     let state = state::AppState::load()?;
+    if args.iter().any(|a| a == "--tray") {
+        tray::start(state.clone());
+    }
     if state.settings().sync.enabled {
         state.sync().restart(state.clone());
     }

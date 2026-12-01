@@ -1,0 +1,355 @@
+//! 系统托盘图标 + 托盘右键菜单。
+//!
+//! 托盘跑在 Rust 引擎里（不是 Flutter 插件），所以即使主窗口被隐藏到托盘，
+//! 图标和菜单依然可用。菜单里的「显示 / 隐藏 / 立即同步」直接由引擎处理，
+//! 「打开文档 / 传输中心 / 退出」会放进队列，由 Flutter 每秒轮询后执行。
+
+use crate::state::AppState;
+use parking_lot::Mutex;
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
+
+const WM_TRAY: u32 = 0x8000 + 1;
+const WM_DESTROY: u32 = 0x0002;
+const WM_LBUTTONUP: u32 = 0x0202;
+const WM_LBUTTONDBLCLK: u32 = 0x0203;
+const WM_RBUTTONUP: u32 = 0x0205;
+const WM_CONTEXTMENU: u32 = 0x007B;
+const NIM_ADD: u32 = 0;
+const NIM_DELETE: u32 = 2;
+const NIF_MESSAGE: u32 = 0x1;
+const NIF_ICON: u32 = 0x2;
+const NIF_TIP: u32 = 0x4;
+
+static ACTIONS: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
+
+fn action_queue() -> &'static Mutex<Vec<String>> {
+    ACTIONS.get_or_init(|| Mutex::new(Vec::new()))
+}
+
+fn push_action(action: &str) {
+    let mut queue = action_queue().lock();
+    if queue.len() < 32 {
+        queue.push(action.to_string());
+    }
+}
+
+/// 托盘自绘菜单点击后统一走这里。
+pub(crate) fn perform_action(action: &str) {
+    match action {
+        "show" => show_app(),
+        "hide" => hide_app(),
+        "sync" => {
+            if let Some(state) = tray_state() {
+                std::thread::spawn(move || {
+                    let _ = state.sync().run_now(state.clone());
+                });
+            }
+        }
+        other => push_action(other),
+    }
+}
+
+/// 主窗口当前是否可见（托盘菜单据此显示「显示」或「隐藏」）。
+pub(crate) fn app_visible() -> bool {
+    let hwnd = find_app_window();
+    hwnd != 0 && unsafe { IsWindowVisible(hwnd) != 0 }
+}
+
+/// 取出待处理动作（Flutter 轮询用）。
+pub fn take_actions() -> Vec<String> {
+    let mut queue = action_queue().lock();
+    std::mem::take(&mut *queue)
+}
+
+/// 启动托盘（只在应用启动引擎时传入 `--tray` 才会调用）。
+pub fn start(state: AppState) {
+    remember_state(state);
+    let _ = std::thread::Builder::new()
+        .name("cloudlens-tray".into())
+        .spawn(move || unsafe {
+            let instance = GetModuleHandleW(std::ptr::null());
+            register_class(instance);
+            let class_name = wide("CloudLensTrayWnd");
+            let title = wide("CloudLens");
+            let hwnd = CreateWindowExW(
+                0,
+                class_name.as_ptr(),
+                title.as_ptr(),
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                instance,
+                std::ptr::null_mut(),
+            );
+            if hwnd == 0 {
+                tracing::warn!("failed to create tray window");
+                return;
+            }
+
+            let icon = load_icon();
+            let mut nid = NotifyIconDataW::new(hwnd, icon);
+            let added = Shell_NotifyIconW(NIM_ADD, &nid);
+            tracing::info!("tray icon registered: {added}");
+
+            spawn_watchdog();
+
+            let mut msg: Msg = std::mem::zeroed();
+            while GetMessageW(&mut msg, 0, 0, 0) > 0 {
+                TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+
+            Shell_NotifyIconW(NIM_DELETE, &nid);
+            if icon != 0 {
+                DestroyIcon(icon);
+            }
+        });
+}
+
+/// 主窗口消失（崩溃 / 被强杀）后，托盘线程负责把引擎也收掉，避免残留进程。
+fn spawn_watchdog() {
+    std::thread::spawn(|| {
+        let start = Instant::now();
+        let mut missing = 0;
+        loop {
+            std::thread::sleep(Duration::from_secs(5));
+            if start.elapsed() < Duration::from_secs(30) {
+                continue;
+            }
+            if find_app_window() == 0 {
+                missing += 1;
+                if missing >= 3 {
+                    std::process::exit(0);
+                }
+            } else {
+                missing = 0;
+            }
+        }
+    });
+}
+
+unsafe extern "system" fn wnd_proc(hwnd: isize, msg: u32, wp: usize, lp: isize) -> isize {
+    unsafe {
+        match msg {
+            WM_TRAY => {
+                let event = lp as u32;
+                match event {
+                    WM_LBUTTONUP | WM_LBUTTONDBLCLK => show_app(),
+                    WM_RBUTTONUP | WM_CONTEXTMENU => crate::tray_menu::show(hwnd),
+                    _ => {}
+                }
+                0
+            }
+            WM_DESTROY => {
+                PostQuitMessage(0);
+                0
+            }
+            _ => DefWindowProcW(hwnd, msg, wp, lp),
+        }
+    }
+}
+
+fn find_app_window() -> isize {
+    crate::notify::find_window_by_class("FLUTTER_RUNNER_WIN32_WINDOW")
+}
+
+fn show_app() {
+    let hwnd = find_app_window();
+    if hwnd != 0 {
+        unsafe {
+            ShowWindow(hwnd, 9); // SW_RESTORE
+            ShowWindow(hwnd, 5); // SW_SHOW
+            SetForegroundWindow(hwnd);
+        }
+    }
+}
+
+fn hide_app() {
+    let hwnd = find_app_window();
+    if hwnd != 0 {
+        unsafe {
+            ShowWindow(hwnd, 0); // SW_HIDE
+        }
+    }
+}
+
+pub(crate) fn load_icon() -> isize {
+    unsafe {
+        if let Ok(exe) = std::env::current_exe() {
+            let app = exe.with_file_name("cloudlens.exe");
+            if app.exists() {
+                let path = wide(&app.to_string_lossy());
+                let mut large = 0isize;
+                let mut small = 0isize;
+                let count = ExtractIconExW(path.as_ptr(), 0, &mut large, &mut small, 1);
+                if count > 0 {
+                    if large != 0 {
+                        DestroyIcon(large);
+                    }
+                    if small != 0 {
+                        return small;
+                    }
+                }
+            }
+        }
+        LoadIconW(0, 32512 as *const u16)
+    }
+}
+
+static REGISTERED: OnceLock<()> = OnceLock::new();
+
+fn register_class(instance: isize) {
+    REGISTERED.get_or_init(|| unsafe {
+        let class_name = wide("CloudLensTrayWnd");
+        let wc = WndClassW {
+            style: 0,
+            lpfn_wnd_proc: Some(wnd_proc),
+            cb_cls_extra: 0,
+            cb_wnd_extra: 0,
+            h_instance: instance,
+            h_icon: 0,
+            h_cursor: LoadCursorW(0, 32512 as *const u16),
+            hbr_background: 0,
+            lpsz_menu_name: std::ptr::null(),
+            lpsz_class_name: class_name.as_ptr(),
+        };
+        RegisterClassW(&wc);
+    });
+}
+
+// ---------------------------------------------------------------------------
+// 结构体与常量
+// ---------------------------------------------------------------------------
+
+#[repr(C)]
+struct Point {
+    x: i32,
+    y: i32,
+}
+
+#[repr(C)]
+struct Msg {
+    hwnd: isize,
+    message: u32,
+    w_param: usize,
+    l_param: isize,
+    time: u32,
+    pt: Point,
+}
+
+#[repr(C)]
+struct WndClassW {
+    style: u32,
+    lpfn_wnd_proc: Option<unsafe extern "system" fn(isize, u32, usize, isize) -> isize>,
+    cb_cls_extra: i32,
+    cb_wnd_extra: i32,
+    h_instance: isize,
+    h_icon: isize,
+    h_cursor: isize,
+    hbr_background: isize,
+    lpsz_menu_name: *const u16,
+    lpsz_class_name: *const u16,
+}
+
+#[repr(C)]
+struct NotifyIconDataW {
+    cb_size: u32,
+    hwnd: isize,
+    uid: u32,
+    flags: u32,
+    callback_message: u32,
+    hicon: isize,
+    tip: [u16; 128],
+    state: u32,
+    state_mask: u32,
+    info: [u16; 256],
+    version: u32,
+    info_title: [u16; 64],
+    info_flags: u32,
+    guid_item: [u8; 16],
+    balloon_icon: isize,
+}
+
+impl NotifyIconDataW {
+    fn new(hwnd: isize, icon: isize) -> Self {
+        let mut data: Self = unsafe { std::mem::zeroed() };
+        data.cb_size = std::mem::size_of::<Self>() as u32;
+        data.hwnd = hwnd;
+        data.uid = 1;
+        data.flags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+        data.callback_message = WM_TRAY;
+        data.hicon = icon;
+        let tip = wide("CloudLens 云镜");
+        for (index, ch) in tip.iter().take(127).enumerate() {
+            data.tip[index] = *ch;
+        }
+        data
+    }
+}
+
+fn wide(text: &str) -> Vec<u16> {
+    text.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+// ---------------------------------------------------------------------------
+// Win32
+// ---------------------------------------------------------------------------
+
+#[link(name = "user32")]
+unsafe extern "system" {
+    fn RegisterClassW(class: *const WndClassW) -> u16;
+    fn CreateWindowExW(
+        ex_style: u32,
+        class_name: *const u16,
+        window_name: *const u16,
+        style: u32,
+        x: i32,
+        y: i32,
+        width: i32,
+        height: i32,
+        parent: isize,
+        menu: isize,
+        instance: isize,
+        param: *mut std::ffi::c_void,
+    ) -> isize;
+    fn DefWindowProcW(hwnd: isize, msg: u32, wp: usize, lp: isize) -> isize;
+    fn PostQuitMessage(code: i32);
+    fn GetMessageW(msg: *mut Msg, hwnd: isize, min: u32, max: u32) -> i32;
+    fn TranslateMessage(msg: *const Msg) -> i32;
+    fn DispatchMessageW(msg: *const Msg) -> isize;
+    fn ShowWindow(hwnd: isize, cmd: i32) -> i32;
+    fn IsWindowVisible(hwnd: isize) -> i32;
+    fn SetForegroundWindow(hwnd: isize) -> i32;
+    fn GetModuleHandleW(name: *const u16) -> isize;
+    fn LoadCursorW(instance: isize, name: *const u16) -> isize;
+    fn LoadIconW(instance: isize, name: *const u16) -> isize;
+    fn DestroyIcon(icon: isize) -> i32;
+}
+
+#[link(name = "shell32")]
+unsafe extern "system" {
+    fn Shell_NotifyIconW(message: u32, data: *const NotifyIconDataW) -> i32;
+    fn ExtractIconExW(
+        file: *const u16,
+        index: i32,
+        large: *mut isize,
+        small: *mut isize,
+        count: u32,
+    ) -> u32;
+}
+
+// 托盘菜单里的「立即同步」需要 AppState，用全局弱引用持有（引擎生命周期内有效）。
+static STATE: OnceLock<AppState> = OnceLock::new();
+
+pub fn remember_state(state: AppState) {
+    let _ = STATE.set(state);
+}
+
+pub fn tray_state() -> Option<AppState> {
+    STATE.get().cloned()
+}

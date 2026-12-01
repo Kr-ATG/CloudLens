@@ -35,6 +35,7 @@ class _HomePageState extends State<HomePage> {
       final state = context.read<AppState>();
       _state = state;
       state.addListener(_onStateChanged);
+      state.trayCommand.addListener(_onTrayCommand);
       _onStateChanged();
     });
   }
@@ -42,7 +43,15 @@ class _HomePageState extends State<HomePage> {
   @override
   void dispose() {
     _state?.removeListener(_onStateChanged);
+    _state?.trayCommand.removeListener(_onTrayCommand);
     super.dispose();
+  }
+
+  /// 托盘菜单：打开文档 / 传输中心。
+  void _onTrayCommand() {
+    final command = _state?.trayCommand.value;
+    if (command == 'docs') _go(2);
+    if (command == 'transfers') _go(3);
   }
 
   /// 资源管理器右键「用 CloudLens 打开并编辑」会进入待处理队列。
@@ -68,7 +77,7 @@ class _HomePageState extends State<HomePage> {
     final state = context.watch<AppState>();
     final pages = [
       DashboardPage(onNavigate: _go),
-      const FilesPage(),
+      FilesPage(active: _index == 1),
       const DocsPage(),
       const TransfersPage(),
       const MountPage(),

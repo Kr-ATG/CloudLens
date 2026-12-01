@@ -8,3 +8,14 @@ Future<void> openUrl(String url) async {
   } catch (_) {}
   await Process.start('cmd', ['/c', 'start', '', url], runInShell: true);
 }
+
+/// 是否是 MSIX 安装（打包目录里有 package.marker）。
+/// MSIX 由清单注册 Win11 新版右键菜单，不再需要应用内写 HKCU。
+bool get isPackagedApp {
+  try {
+    final dir = File(Platform.resolvedExecutable).parent.path;
+    return File('$dir\\package.marker').existsSync();
+  } catch (_) {
+    return false;
+  }
+}

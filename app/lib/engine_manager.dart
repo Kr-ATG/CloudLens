@@ -53,7 +53,7 @@ class EngineManager {
       await portFile.delete();
     } catch (_) {}
 
-    final process = await Process.start(exe, ['--port', '47653']);
+    final process = await Process.start(exe, ['--port', '47653', '--tray']);
     process.stdout.listen((_) {});
     process.stderr.listen((_) {});
 
