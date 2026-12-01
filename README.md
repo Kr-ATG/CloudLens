@@ -8,11 +8,9 @@ CloudLens 是一个 **Flutter + Rust** 的 Windows 桌面应用：Rust 引擎直
 
 ## 下载安装
 
-| 版本 | 文件 | 说明 |
+| 方式 | 文件 | 说明 |
 | --- | --- | --- |
-| **MSIX（推荐）** | `CloudLens-1.2.4.msix` + `CloudLens-MSIX-Setup-1.2.4.exe` | 推荐运行中文安装器（静默安装 MSIX、自动导入证书）；直接双击 MSIX 会弹出 Windows 自带的英文 App Installer 对话框 |
-| **安装版** | `CloudLens-Setup-1.2.4.exe` | 无边框极简安装器；系统缺少 WinFsp 驱动时自动安装；右键菜单在 Win11 的「显示更多选项」里 |
-| **便携版** | `CloudLens-portable.zip` | 解压即用，不写注册表；挂载前需手动安装包内 `installers\WinFsp-2.1.25156.msi` |
+| **MSIX** | `CloudLens-1.2.4.msix` + `CloudLens-1.2.4.cer` | 运行 `install-msix.ps1`（管理员，自动导入证书并安装）。直接双击 `.msix` 会弹出 Windows 自带的英文 App Installer 对话框（系统 UI，包本身改不了语言） |
 
 到 [Releases](https://github.com/Kr-ATG/CloudLens/releases/latest) 下载最新版本。系统要求：Windows 10/11 x64（新版右键菜单需要 Windows 11 22H2+）。
 
