@@ -811,6 +811,11 @@ async fn tray_poll(State(_state): State<AppState>) -> ApiResult<serde_json::Valu
 
 /// 以管理员身份静默安装安装目录里的 WinFsp MSI。
 async fn winfsp_install(State(_state): State<AppState>) -> ApiResult<serde_json::Value> {
+    if crate::config::is_store_build() {
+        return Err(ApiError(anyhow::anyhow!(
+            "Microsoft Store 版不支持自动安装 WinFsp，请从 winfsp.dev 手动安装"
+        )));
+    }
     shell::install_winfsp()?;
     Ok(Json(json!({ "ok": true })))
 }

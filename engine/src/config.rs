@@ -131,6 +131,15 @@ impl Default for SyncSettings {
     }
 }
 
+/// Microsoft Store 版：安装目录里有 store.marker。
+/// Store 政策不允许应用自带/自动安装内核驱动（WinFsp），Store 版只引导用户手动安装。
+pub fn is_store_build() -> bool {
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.join("store.marker").exists()))
+        .unwrap_or(false)
+}
+
 pub fn app_data_dir() -> PathBuf {
     if let Ok(dir) = std::env::var("CLOUDLENS_DATA_DIR") {
         if !dir.trim().is_empty() {

@@ -19,3 +19,13 @@ bool get isPackagedApp {
     return false;
   }
 }
+/// 是否是 Microsoft Store 版（安装目录里有 store.marker）。
+/// Store 政策不允许自带/自动安装 WinFsp 内核驱动，Store 版只显示手动安装说明。
+bool get isStoreBuild {
+  try {
+    final dir = File(Platform.resolvedExecutable).parent.path;
+    return File('$dir\\store.marker').existsSync();
+  } catch (_) {
+    return false;
+  }
+}

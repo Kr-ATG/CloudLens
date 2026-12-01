@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Microsoft Store 版清单。
+  Identity / Publisher / PublisherDisplayName / DisplayName 由 Partner Center 的
+  「产品身份」页面提供，由 scripts\build-store-msix.ps1 替换占位符。
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
+  xmlns:desktop5="http://schemas.microsoft.com/appx/manifest/desktop/windows10/5"
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+  IgnorableNamespaces="uap rescap desktop4 desktop5 com">
+
+  <Identity
+    Name="__STORE_IDENTITY_NAME__"
+    Publisher="__STORE_PUBLISHER__"
+    Version="1.2.4.0"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>__STORE_DISPLAY_NAME__</DisplayName>
+    <PublisherDisplayName>__STORE_PUBLISHER_DISPLAY_NAME__</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <Description>Google Drive 真实配额、Google 官方文档编辑器（含 Gemini）与自动同步</Description>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="zh-CN" />
+    <Resource Language="en-US" />
+  </Resources>
+
+  <Applications>
+    <Application Id="App" Executable="cloudlens.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="__STORE_DISPLAY_NAME__"
+        Description="Google Drive 真实配额、Google 官方文档编辑器（含 Gemini）与自动同步"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile
+          Wide310x150Logo="Assets\Wide310x150Logo.png"
+          Square310x310Logo="Assets\Square310x310Logo.png"
+          ShortName="CloudLens" />
+      </uap:VisualElements>
+
+      <Extensions>
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:SurrogateServer DisplayName="CloudLens 右键菜单">
+              <com:Class Id="A3B7C1D2-4E5F-4A6B-9C8D-0E1F2A3B4C5D" Path="cloudlens-shell.dll" ThreadingModel="STA" />
+              <com:Class Id="B4C8D2E3-5F60-4B7C-8D9E-1F2A3B4C5D6E" Path="cloudlens-shell.dll" ThreadingModel="STA" />
+            </com:SurrogateServer>
+          </com:ComServer>
+        </com:Extension>
+
+        <desktop4:Extension Category="windows.fileExplorerContextMenus">
+          <desktop4:FileExplorerContextMenus>
+            <desktop5:ItemType Type="*">
+              <desktop5:Verb Id="CloudLensUpload" Clsid="A3B7C1D2-4E5F-4A6B-9C8D-0E1F2A3B4C5D" />
+              <desktop5:Verb Id="CloudLensSync" Clsid="B4C8D2E3-5F60-4B7C-8D9E-1F2A3B4C5D6E" />
+            </desktop5:ItemType>
+            <desktop5:ItemType Type="Directory">
+              <desktop5:Verb Id="CloudLensUpload" Clsid="A3B7C1D2-4E5F-4A6B-9C8D-0E1F2A3B4C5D" />
+              <desktop5:Verb Id="CloudLensSync" Clsid="B4C8D2E3-5F60-4B7C-8D9E-1F2A3B4C5D6E" />
+            </desktop5:ItemType>
+            <desktop5:ItemType Type="Directory\Background">
+              <desktop5:Verb Id="CloudLensUpload" Clsid="A3B7C1D2-4E5F-4A6B-9C8D-0E1F2A3B4C5D" />
+              <desktop5:Verb Id="CloudLensSync" Clsid="B4C8D2E3-5F60-4B7C-8D9E-1F2A3B4C5D6E" />
+            </desktop5:ItemType>
+          </desktop4:FileExplorerContextMenus>
+        </desktop4:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

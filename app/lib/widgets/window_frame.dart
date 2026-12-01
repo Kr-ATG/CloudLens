@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:window_manager/legacy.dart';
 
+/// 右上角三个窗口按钮（最小化 / 最大化 / 关闭）占用的水平宽度。
+/// 页面顶部若有自己的操作按钮，需要按这个值留出右侧空间，避免叠在一起。
+const double kWindowCaptionReservedWidth = 112;
+
 /// 无边框窗口：不显示系统标题栏，最小化 / 最大化 / 关闭按钮直接叠在界面右上角。
 class WindowFrame extends StatelessWidget {
   const WindowFrame({super.key, required this.child});
@@ -25,10 +29,12 @@ class WindowFrame extends StatelessWidget {
         Positioned(
           top: 0,
           left: 0,
-          right: 110,
+          right: kWindowCaptionReservedWidth,
           height: 34,
           child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
+            // translucent 而不是 opaque：空白处仍可拖动 / 双击最大化，
+            // 但不会挡住页面顶部（如编辑器返回按钮）的点击。
+            behavior: HitTestBehavior.translucent,
             onPanStart: (_) => windowManager.startDragging(),
             onDoubleTap: _toggleMaximize,
             child: const SizedBox.expand(),

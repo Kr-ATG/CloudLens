@@ -5,6 +5,7 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
 import '../theme.dart';
 import '../utils.dart';
+import '../widgets/window_frame.dart';
 
 /// 用 WebView2 内嵌 Google 官方编辑器（Docs / Sheets / Slides，自带 Gemini）。
 Future<void> openGoogleEditor(BuildContext context, String url, {String title = 'Google 文档'}) {
@@ -28,7 +29,6 @@ class _GoogleEditorPageState extends State<GoogleEditorPage> {
   InAppWebViewController? _controller;
   bool _loading = true;
   String? _error;
-  bool _showLoginHint = true;
 
   @override
   void initState() {
@@ -71,7 +71,6 @@ class _GoogleEditorPageState extends State<GoogleEditorPage> {
       body: Column(
         children: [
           _header(context),
-          if (_showLoginHint) _loginHint(context),
           Expanded(child: _body(context)),
         ],
       ),
@@ -79,81 +78,32 @@ class _GoogleEditorPageState extends State<GoogleEditorPage> {
   }
 
   Widget _header(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Container(
-      height: 56,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+      height: 38,
+      // 右侧留给窗口的最小化 / 最大化 / 关闭按钮（WindowFrame 叠在界面右上角）。
+      padding: const EdgeInsets.only(left: 6, right: kWindowCaptionReservedWidth + 4),
       decoration: BoxDecoration(
         color: Theme.of(context).scaffoldBackgroundColor,
-        border: Border(bottom: BorderSide(color: Theme.of(context).colorScheme.outline.withOpacity(0.5))),
+        border: Border(bottom: BorderSide(color: scheme.outline.withOpacity(0.5))),
       ),
       child: Row(
         children: [
-          IconButton(
-            tooltip: '返回',
-            onPressed: () => Navigator.of(context).pop(),
-            icon: const Icon(Icons.arrow_back_rounded, size: 19),
-          ),
-          Container(
-            width: 30,
-            height: 30,
-            decoration: BoxDecoration(color: kAccent.withOpacity(0.12), borderRadius: BorderRadius.circular(8)),
-            child: Icon(Icons.description_outlined, size: 16, color: kAccent),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
-                Text(
-                  'Google 官方编辑器 · 含 Gemini AI',
-                  style: TextStyle(fontSize: 10.5, color: Theme.of(context).colorScheme.onSurface.withOpacity(0.45)),
-                ),
-              ],
-            ),
-          ),
-          TextButton.icon(
-            onPressed: _login,
-            icon: const Icon(Icons.account_circle_outlined, size: 16),
-            label: const Text('登录 Google'),
-          ),
-          IconButton(
-            tooltip: '刷新',
-            onPressed: _reload,
-            icon: const Icon(Icons.refresh_rounded, size: 19),
-          ),
-          TextButton.icon(
-            onPressed: _openInBrowser,
-            icon: const Icon(Icons.open_in_new, size: 16),
-            label: const Text('浏览器打开'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _loginHint(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      color: kAccent.withOpacity(0.08),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Row(
-        children: [
-          Icon(Icons.info_outline, size: 15, color: kAccent),
-          const SizedBox(width: 8),
+          _HeaderIcon(icon: Icons.arrow_back_rounded, tooltip: '返回', onTap: () => Navigator.of(context).pop()),
+          const SizedBox(width: 4),
+          Icon(Icons.description_outlined, size: 14, color: scheme.onSurface.withOpacity(0.45)),
+          const SizedBox(width: 6),
           Expanded(
             child: Text(
-              '首次使用需要在这里登录 Google（与 CloudLens 的 OAuth 是两套会话）。登录后文档会直接打开，Gemini 在页面右上角。',
-              style: TextStyle(fontSize: 11.5, color: Theme.of(context).colorScheme.onSurface.withOpacity(0.6)),
+              widget.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
             ),
           ),
-          IconButton(
-            tooltip: '知道了',
-            onPressed: () => setState(() => _showLoginHint = false),
-            icon: const Icon(Icons.close, size: 15),
-            visualDensity: VisualDensity.compact,
-          ),
+          _HeaderIcon(icon: Icons.account_circle_outlined, tooltip: '登录 Google', onTap: _login),
+          _HeaderIcon(icon: Icons.refresh_rounded, tooltip: '刷新', onTap: _reload),
+          _HeaderIcon(icon: Icons.open_in_new_rounded, tooltip: '在浏览器打开', onTap: _openInBrowser),
         ],
       ),
     );
@@ -224,6 +174,49 @@ class _GoogleEditorPageState extends State<GoogleEditorPage> {
             child: SizedBox(width: 26, height: 26, child: CircularProgressIndicator(strokeWidth: 2.4)),
           ),
       ],
+    );
+  }
+}
+
+/// 紧凑的 28×28 图标按钮，替代 Material 默认 48px 的 IconButton，给网页腾高度。
+class _HeaderIcon extends StatefulWidget {
+  const _HeaderIcon({required this.icon, required this.tooltip, required this.onTap});
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  State<_HeaderIcon> createState() => _HeaderIconState();
+}
+
+class _HeaderIconState extends State<_HeaderIcon> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.onSurface;
+    return Tooltip(
+      message: widget.tooltip,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(7),
+          onTap: widget.onTap,
+          child: Container(
+            width: 28,
+            height: 28,
+            margin: const EdgeInsets.only(left: 2),
+            decoration: BoxDecoration(
+              color: _hover ? color.withOpacity(0.1) : Colors.transparent,
+              borderRadius: BorderRadius.circular(7),
+            ),
+            child: Icon(widget.icon, size: 16, color: color.withOpacity(0.62)),
+          ),
+        ),
+      ),
     );
   }
 }
