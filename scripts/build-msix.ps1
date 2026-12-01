@@ -132,25 +132,6 @@ if (-not $NoSign) {
     Copy-Item $cer $cerOut -Force
 }
 
-Write-Step '打包自动同步扩展包（第二个 MSIX）'
-$syncStage = Join-Path $msixRoot 'stage-sync'
-if (Test-Path $syncStage) { Remove-Item $syncStage -Recurse -Force }
-New-Item -ItemType Directory -Force -Path $syncStage | Out-Null
-Copy-Item (Join-Path $appDir 'cloudlens-engine.exe') $syncStage -Force
-Copy-Item (Join-Path $shellOut 'cloudlens-shell.dll') $syncStage -Force
-Copy-Item (Join-Path $root 'msix\Assets') (Join-Path $syncStage 'Assets') -Recurse -Force
-$syncManifest = [IO.File]::ReadAllText((Join-Path $root 'msix\AppxManifest.Sync.xml'), [Text.Encoding]::UTF8)
-$syncManifest = [regex]::Replace($syncManifest, '(<Identity[^>]*?Version=")[0-9.]+(")', $replacement)
-[IO.File]::WriteAllText((Join-Path $syncStage 'AppxManifest.xml'), $syncManifest, $utf8Bom)
-$syncMsix = Join-Path $root "dist\CloudLens-Sync-${Version}.msix"
-if (Test-Path $syncMsix) { Remove-Item $syncMsix -Force }
-& $makeappx pack /d $syncStage /p $syncMsix /o
-if ($LASTEXITCODE -ne 0) { throw "makeappx（同步包）失败（exit $LASTEXITCODE）" }
-if (-not $NoSign) {
-    & $signtool sign /fd SHA256 /f $pfx /p $password $syncMsix
-    if ($LASTEXITCODE -ne 0) { throw "同步包签名失败（exit $LASTEXITCODE）" }
-}
-
 Write-Step '生成安装 / 卸载脚本'
 $installScript = @"
 # CloudLens MSIX 安装脚本（需要管理员权限）
@@ -166,9 +147,7 @@ if (Test-Path `$cer) {
     Import-Certificate -FilePath `$cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
 }
 Add-AppxPackage -Path `$msix
-`$sync = Join-Path `$root 'CloudLens-Sync-${Version}.msix'
-if (Test-Path `$sync) { Add-AppxPackage -Path `$sync }
-Write-Host 'CloudLens 已安装（主包 + 自动同步扩展包）。右键文件会看到「上传到 CloudLens 云盘」和「设置为自动同步」两个条目。' -ForegroundColor Green
+Write-Host 'CloudLens 已安装。右键文件使用「上传到 CloudLens 云盘」；「设置为自动同步」在「显示更多选项」/ 托盘菜单 / 设置里。' -ForegroundColor Green
 "@
 [IO.File]::WriteAllText((Join-Path $root 'dist\install-msix.ps1'), $installScript, $utf8Bom)
 

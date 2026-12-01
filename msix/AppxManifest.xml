@@ -11,7 +11,7 @@
   <Identity
     Name="KrATG.CloudLens"
     Publisher="CN=CloudLens"
-    Version="1.2.3.0"
+    Version="1.2.4.0"
     ProcessorArchitecture="x64" />
 
   <Properties>
@@ -50,6 +50,7 @@
           <com:ComServer>
             <com:SurrogateServer DisplayName="CloudLens 右键菜单">
               <com:Class Id="A3B7C1D2-4E5F-4A6B-9C8D-0E1F2A3B4C5D" Path="cloudlens-shell.dll" ThreadingModel="STA" />
+              <com:Class Id="B4C8D2E3-5F60-4B7C-8D9E-1F2A3B4C5D6E" Path="cloudlens-shell.dll" ThreadingModel="STA" />
             </com:SurrogateServer>
           </com:ComServer>
         </com:Extension>
@@ -58,12 +59,15 @@
           <desktop4:FileExplorerContextMenus>
             <desktop5:ItemType Type="*">
               <desktop5:Verb Id="CloudLensUpload" Clsid="A3B7C1D2-4E5F-4A6B-9C8D-0E1F2A3B4C5D" />
+              <desktop5:Verb Id="CloudLensSync" Clsid="B4C8D2E3-5F60-4B7C-8D9E-1F2A3B4C5D6E" />
             </desktop5:ItemType>
             <desktop5:ItemType Type="Directory">
               <desktop5:Verb Id="CloudLensUpload" Clsid="A3B7C1D2-4E5F-4A6B-9C8D-0E1F2A3B4C5D" />
+              <desktop5:Verb Id="CloudLensSync" Clsid="B4C8D2E3-5F60-4B7C-8D9E-1F2A3B4C5D6E" />
             </desktop5:ItemType>
             <desktop5:ItemType Type="Directory\Background">
               <desktop5:Verb Id="CloudLensUpload" Clsid="A3B7C1D2-4E5F-4A6B-9C8D-0E1F2A3B4C5D" />
+              <desktop5:Verb Id="CloudLensSync" Clsid="B4C8D2E3-5F60-4B7C-8D9E-1F2A3B4C5D6E" />
             </desktop5:ItemType>
           </desktop4:FileExplorerContextMenus>
         </desktop4:Extension>

@@ -4,14 +4,14 @@
 
 仓库地址：<https://github.com/Kr-ATG/CloudLens>
 
-CloudLens 是一个 **Flutter + Rust** 的 Windows 桌面应用：Rust 引擎直连 Google Drive API 读取真实配额，并通过 **WinFsp** 把云盘挂载成本地盘；Flutter 负责仪表盘、文件管理、传输队列和设置界面。1.1 起内置 **Word / Excel / PPT 编辑器**、**Windows 右键菜单**和**本地文件夹自动同步**；1.2 增加 **MSIX 安装包**、**Win11 新版右键菜单**、**自绘托盘菜单**、**上传完成桌面通知**与自动刷新；1.2.3 起文档默认用内嵌 **WebView2** 打开 **Google 官方编辑器（含 Gemini）**。
+CloudLens 是一个 **Flutter + Rust** 的 Windows 桌面应用：Rust 引擎直连 Google Drive API 读取真实配额，并通过 **WinFsp** 把云盘挂载成本地盘；Flutter 负责仪表盘、文件管理、传输队列和设置界面。1.1 起内置 **Word / Excel / PPT 编辑器**、**Windows 右键菜单**和**本地文件夹自动同步**；1.2 增加 **MSIX 安装包**、**Win11 新版右键菜单**、**自绘托盘菜单**、**上传完成桌面通知**与自动刷新；1.2.4 起文档默认用内嵌 **WebView2** 打开 **Google 官方编辑器（含 Gemini）**。
 
 ## 下载安装
 
 | 版本 | 文件 | 说明 |
 | --- | --- | --- |
-| **MSIX（推荐）** | `CloudLens-1.2.3.msix` + `CloudLens-Sync-1.2.3.msix` | Windows 11 22H2+：两个包分别提供「上传到」和「设置为自动同步」两个新版菜单条目；`install-msix.ps1` 会一次装好两个包并导入自签名证书 |
-| **安装版** | `CloudLens-Setup-1.2.3.exe` | 无边框极简安装器；系统缺少 WinFsp 驱动时自动安装；右键菜单在 Win11 的「显示更多选项」里 |
+| **MSIX（推荐）** | `CloudLens-1.2.4.msix` + `CloudLens-MSIX-Setup-1.2.4.exe` | 推荐运行中文安装器（静默安装 MSIX、自动导入证书）；直接双击 MSIX 会弹出 Windows 自带的英文 App Installer 对话框 |
+| **安装版** | `CloudLens-Setup-1.2.4.exe` | 无边框极简安装器；系统缺少 WinFsp 驱动时自动安装；右键菜单在 Win11 的「显示更多选项」里 |
 | **便携版** | `CloudLens-portable.zip` | 解压即用，不写注册表；挂载前需手动安装包内 `installers\WinFsp-2.1.25156.msi` |
 
 到 [Releases](https://github.com/Kr-ATG/CloudLens/releases/latest) 下载最新版本。系统要求：Windows 10/11 x64（新版右键菜单需要 Windows 11 22H2+）。
@@ -33,9 +33,10 @@ CloudLens 自己实现 `GetVolumeInfo`，把 Google Drive API 返回的 `storage
   - Word：标题 / 正文 / 列表 / 引用 / 表格，加粗、斜体、下划线、字号、颜色、对齐；
   - Excel：单元格编辑、公式栏、多工作表（新建 / 重命名 / 复制 / 删除）、行列增删、列宽；
   - PPT：幻灯片列表、16:9 预览、文本框编辑、项目符号与缩进、复制 / 删除 / 上下移动幻灯片。
-- **Windows 右键菜单（新）**：两个独立动词——**「上传到 CloudLens 云盘」** 和 **「设置为自动同步」**（把所在文件夹设为自动同步目录），点了直接执行，没有二级自绘面板。
-  - 安装版 / 便携版：两个动词都注册在 HKCU，Win11 的「显示更多选项」（`Shift + 右键`）里直接显示两条；
-  - **MSIX 版**：Windows 11 新版菜单一个应用只允许一个顶级条目，所以拆成两个包——主包负责「上传到 CloudLens 云盘」，`CloudLens-Sync` 扩展包负责「设置为自动同步」。`install-msix.ps1` 会同时安装两个包，新版菜单里就是两个顶级条目。
+- **Windows 右键菜单（新）**：一个 MSIX 包。Win11 新版菜单里是 **「CloudLens 云镜」子菜单**（和 QQ 的「通过QQ发送到」一样），展开后两条：
+  - **上传到 CloudLens 云盘**（文件 / 文件夹 / 多选）
+  - **设置为自动同步**（把所在文件夹设为自动同步目录并开启同步）
+  - 安装版 / 便携版：两个动词直接注册在 HKCU，Win11 的「显示更多选项」（`Shift + 右键`）里显示两条。
 - **Google 官方编辑器（新）**：文档页默认新建 **Google 文档 / 表格 / 演示文稿**，用内嵌 **WebView2** 打开 `docs.google.com` 官方编辑器，自带 **Gemini AI**；文件页双击 Google 原生文档也会在应用内打开。首次使用需在编辑器里登录一次 Google（与 CloudLens 的 OAuth 是两套会话）；Office 文件可以「用 Google 文档打开（转换）」。
 - **托盘与自绘菜单（新）**：引擎常驻托盘图标；右键托盘弹出**自绘深色圆角菜单**（显示 / 隐藏、打开文档、传输中心、立即同步、退出），支持鼠标悬停、方向键 + 回车、Esc 关闭。点窗口关闭按钮默认隐藏到托盘，从托盘菜单真正退出。
 - **上传完成通知（新）**：上传结束（成功或失败）时在右下角弹出**自绘通知小窗**（非系统 Toast），显示文件名、大小与状态，点击回到主界面；可单独开关通知与提示音。
@@ -115,8 +116,8 @@ powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 
 - `dist\CloudLens\`：可直接运行的便携目录（`cloudlens.exe` + `cloudlens-engine.exe` + `winfsp-x64.dll` + 离线 WinFsp 安装包）
 - `dist\CloudLens-portable.zip`：便携压缩包
-- `dist\CloudLens-Setup-1.2.3.exe`：单文件安装程序（外壳由 Rust 编译，内嵌 Inno 静默安装包；需要 Inno Setup 6 + Rust）
-- `dist\CloudLens-1.2.3.msix`：MSIX 安装包（自签名，配套 `.cer` 与 `install-msix.ps1`）
+- `dist\CloudLens-Setup-1.2.4.exe`：单文件安装程序（外壳由 Rust 编译，内嵌 Inno 静默安装包；需要 Inno Setup 6 + Rust）
+- `dist\CloudLens-1.2.4.msix`：MSIX 安装包（自签名，配套 `.cer` 与 `install-msix.ps1`）
 
 安装程序分两层：`scripts/installer.iss` 负责真正的文件复制、快捷方式、卸载项与 WinFsp 安装，`installer/`（Rust）只负责那个无边框的极简界面，运行时把内层包解到临时目录并用 `/VERYSILENT` 调用。
 
