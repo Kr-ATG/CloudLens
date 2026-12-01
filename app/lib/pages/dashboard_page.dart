@@ -33,13 +33,6 @@ class DashboardPage extends StatelessWidget {
                   ],
                 ),
               ),
-              IconButton(
-                tooltip: '刷新配额',
-                onPressed: state.quotaLoading ? null : () => state.refreshQuota(),
-                icon: state.quotaLoading
-                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Icon(Icons.refresh_rounded, size: 20),
-              ),
             ],
           ),
           const SizedBox(height: 24),
@@ -88,6 +81,8 @@ class DashboardPage extends StatelessWidget {
               ),
             ],
           ),
+          const SizedBox(height: 18),
+          _syncCard(context, state),
           const SizedBox(height: 26),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -99,6 +94,68 @@ class DashboardPage extends StatelessWidget {
           ),
           const SizedBox(height: 22),
           _mountHint(context, state),
+        ],
+      ),
+    );
+  }
+
+  Widget _syncCard(BuildContext context, AppState state) {
+    final enabled = state.settings.sync.enabled;
+    final status = state.syncStatus;
+    final busy = status?.busy == true;
+    return PanelCard(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+      child: Row(
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(color: kAccent.withOpacity(0.1), borderRadius: BorderRadius.circular(10)),
+            child: Icon(enabled ? Icons.cloud_sync_rounded : Icons.cloud_off_rounded, size: 19, color: kAccent),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Text('自动同步', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: enabled ? kAccent.withOpacity(0.12) : Theme.of(context).colorScheme.surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                      child: Text(
+                        enabled ? (busy ? '同步中…' : '已开启') : '未开启',
+                        style: TextStyle(fontSize: 10.5, color: enabled ? kAccent : Theme.of(context).colorScheme.onSurface.withOpacity(0.5)),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  enabled
+                      ? '本地文件夹 → 云端「${state.settings.sync.remoteFolder}」'
+                      : '开启后，本地新增或修改的文件会自动镜像到云端',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11.5, color: Theme.of(context).colorScheme.onSurface.withOpacity(0.45)),
+                ),
+              ],
+            ),
+          ),
+          TextButton(onPressed: () => onNavigate(5), child: const Text('设置')),
+          Switch(
+            value: enabled,
+            onChanged: (value) async {
+              state.settings.sync.enabled = value;
+              await state.saveSettings(state.settings);
+              await state.refreshSyncStatus();
+            },
+          ),
         ],
       ),
     );

@@ -4,14 +4,14 @@
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
   xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
-  xmlns:desktop10="http://schemas.microsoft.com/appx/manifest/desktop/windows10/10"
+  xmlns:desktop5="http://schemas.microsoft.com/appx/manifest/desktop/windows10/5"
   xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
-  IgnorableNamespaces="uap rescap desktop4 desktop10 com">
+  IgnorableNamespaces="uap rescap desktop4 desktop5 com">
 
   <Identity
     Name="KrATG.CloudLens"
     Publisher="CN=CloudLens"
-    Version="1.2.0.0"
+    Version="1.2.1.0"
     ProcessorArchitecture="x64" />
 
   <Properties>
@@ -57,36 +57,33 @@
 
         <desktop4:Extension Category="windows.fileExplorerContextMenus">
           <desktop4:FileExplorerContextMenus>
-            <desktop10:ItemType Type="*">
-              <desktop10:Verb Id="CloudLensUpload" Clsid="A3B7C1D2-4E5F-4A6B-9C8D-0E1F2A3B4C5D" />
-            </desktop10:ItemType>
-            <desktop10:ItemType Type="Directory">
-              <desktop10:Verb Id="CloudLensUpload" Clsid="A3B7C1D2-4E5F-4A6B-9C8D-0E1F2A3B4C5D" />
-            </desktop10:ItemType>
-            <desktop10:ItemType Type="Directory\Background">
-              <desktop10:Verb Id="CloudLensUpload" Clsid="A3B7C1D2-4E5F-4A6B-9C8D-0E1F2A3B4C5D" />
-            </desktop10:ItemType>
-            <desktop10:ItemType Type="Drive">
-              <desktop10:Verb Id="CloudLensUpload" Clsid="A3B7C1D2-4E5F-4A6B-9C8D-0E1F2A3B4C5D" />
-            </desktop10:ItemType>
-            <desktop10:ItemType Type=".docx">
-              <desktop10:Verb Id="CloudLensOpen" Clsid="B4C8D2E3-5F60-4B7C-8D9E-1F2A3B4C5D6E" />
-            </desktop10:ItemType>
-            <desktop10:ItemType Type=".docm">
-              <desktop10:Verb Id="CloudLensOpen" Clsid="B4C8D2E3-5F60-4B7C-8D9E-1F2A3B4C5D6E" />
-            </desktop10:ItemType>
-            <desktop10:ItemType Type=".xlsx">
-              <desktop10:Verb Id="CloudLensOpen" Clsid="B4C8D2E3-5F60-4B7C-8D9E-1F2A3B4C5D6E" />
-            </desktop10:ItemType>
-            <desktop10:ItemType Type=".xlsm">
-              <desktop10:Verb Id="CloudLensOpen" Clsid="B4C8D2E3-5F60-4B7C-8D9E-1F2A3B4C5D6E" />
-            </desktop10:ItemType>
-            <desktop10:ItemType Type=".pptx">
-              <desktop10:Verb Id="CloudLensOpen" Clsid="B4C8D2E3-5F60-4B7C-8D9E-1F2A3B4C5D6E" />
-            </desktop10:ItemType>
-            <desktop10:ItemType Type=".pptm">
-              <desktop10:Verb Id="CloudLensOpen" Clsid="B4C8D2E3-5F60-4B7C-8D9E-1F2A3B4C5D6E" />
-            </desktop10:ItemType>
+            <desktop5:ItemType Type="*">
+              <desktop5:Verb Id="CloudLensUpload" Clsid="A3B7C1D2-4E5F-4A6B-9C8D-0E1F2A3B4C5D" />
+            </desktop5:ItemType>
+            <desktop5:ItemType Type="Directory">
+              <desktop5:Verb Id="CloudLensUpload" Clsid="A3B7C1D2-4E5F-4A6B-9C8D-0E1F2A3B4C5D" />
+            </desktop5:ItemType>
+            <desktop5:ItemType Type="Directory\Background">
+              <desktop5:Verb Id="CloudLensUpload" Clsid="A3B7C1D2-4E5F-4A6B-9C8D-0E1F2A3B4C5D" />
+            </desktop5:ItemType>
+            <desktop5:ItemType Type=".docx">
+              <desktop5:Verb Id="CloudLensOpen" Clsid="B4C8D2E3-5F60-4B7C-8D9E-1F2A3B4C5D6E" />
+            </desktop5:ItemType>
+            <desktop5:ItemType Type=".docm">
+              <desktop5:Verb Id="CloudLensOpen" Clsid="B4C8D2E3-5F60-4B7C-8D9E-1F2A3B4C5D6E" />
+            </desktop5:ItemType>
+            <desktop5:ItemType Type=".xlsx">
+              <desktop5:Verb Id="CloudLensOpen" Clsid="B4C8D2E3-5F60-4B7C-8D9E-1F2A3B4C5D6E" />
+            </desktop5:ItemType>
+            <desktop5:ItemType Type=".xlsm">
+              <desktop5:Verb Id="CloudLensOpen" Clsid="B4C8D2E3-5F60-4B7C-8D9E-1F2A3B4C5D6E" />
+            </desktop5:ItemType>
+            <desktop5:ItemType Type=".pptx">
+              <desktop5:Verb Id="CloudLensOpen" Clsid="B4C8D2E3-5F60-4B7C-8D9E-1F2A3B4C5D6E" />
+            </desktop5:ItemType>
+            <desktop5:ItemType Type=".pptm">
+              <desktop5:Verb Id="CloudLensOpen" Clsid="B4C8D2E3-5F60-4B7C-8D9E-1F2A3B4C5D6E" />
+            </desktop5:ItemType>
           </desktop4:FileExplorerContextMenus>
         </desktop4:Extension>
       </Extensions>

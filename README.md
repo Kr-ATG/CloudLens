@@ -10,8 +10,8 @@ CloudLens 是一个 **Flutter + Rust** 的 Windows 桌面应用：Rust 引擎直
 
 | 版本 | 文件 | 说明 |
 | --- | --- | --- |
-| **MSIX（推荐）** | `CloudLens-1.2.0.msix` | Windows 11 22H2+：带包标识，右键菜单直接进入**新版菜单**（不是「显示更多选项」）；首次安装需运行 `install-msix.ps1` 导入自签名证书 |
-| **安装版** | `CloudLens-Setup-1.2.0.exe` | 无边框极简安装器；系统缺少 WinFsp 驱动时自动安装；右键菜单在 Win11 的「显示更多选项」里 |
+| **MSIX（推荐）** | `CloudLens-1.2.1.msix` | Windows 11 22H2+：带包标识，右键菜单直接进入**新版菜单**（不是「显示更多选项」）；首次安装需运行 `install-msix.ps1` 导入自签名证书 |
+| **安装版** | `CloudLens-Setup-1.2.1.exe` | 无边框极简安装器；系统缺少 WinFsp 驱动时自动安装；右键菜单在 Win11 的「显示更多选项」里 |
 | **便携版** | `CloudLens-portable.zip` | 解压即用，不写注册表；挂载前需手动安装包内 `installers\WinFsp-2.1.25156.msi` |
 
 到 [Releases](https://github.com/Kr-ATG/CloudLens/releases/latest) 下载最新版本。系统要求：Windows 10/11 x64（新版右键菜单需要 Windows 11 22H2+）。
@@ -34,12 +34,12 @@ CloudLens 自己实现 `GetVolumeInfo`，把 Google Drive API 返回的 `storage
   - Excel：单元格编辑、公式栏、多工作表（新建 / 重命名 / 复制 / 删除）、行列增删、列宽；
   - PPT：幻灯片列表、16:9 预览、文本框编辑、项目符号与缩进、复制 / 删除 / 上下移动幻灯片。
 - **Windows 右键菜单（新）**：安装后可以在资源管理器里右键**任意文件、文件夹或文件夹空白处**选择「上传到 CloudLens 云盘」；右键 `.docx` / `.xlsx` / `.pptx` 可以直接「用 CloudLens 打开并编辑」。
-  - **MSIX 版**：通过包清单注册 `IExplorerCommand`，菜单项直接出现在 **Windows 11 新版右键菜单**里；
+  - **MSIX 版**：通过包清单注册 `IExplorerCommand`，菜单项直接出现在 **Windows 11 新版右键菜单**里；Office 文档同时命中「上传」和「打开」两条命令时，Windows 会把它们收进 **「CloudLens 云镜」子菜单**（系统对同一应用命令的分组行为）；
   - 安装版 / 便携版：注册 HKCU 动词，在 Win11 的「显示更多选项」里（`Shift + 右键` 直接展开）。
 - **托盘与自绘菜单（新）**：引擎常驻托盘图标；右键托盘弹出**自绘深色圆角菜单**（显示 / 隐藏、打开文档、传输中心、立即同步、退出），支持鼠标悬停、方向键 + 回车、Esc 关闭。点窗口关闭按钮默认隐藏到托盘，从托盘菜单真正退出。
 - **上传完成通知（新）**：上传结束（成功或失败）时在右下角弹出**自绘通知小窗**（非系统 Toast），显示文件名、大小与状态，点击回到主界面；可单独开关通知与提示音。
 - **自动刷新（新）**：文件列表在传输完成、切回「文件」页或每隔几秒自动静默刷新，不再需要手动点刷新按钮；传输页也实时更新。
-- **自动同步（新）**：指定一个本地文件夹（默认 `%USERPROFILE%\CloudLens`），引擎按设定的间隔扫描，新增或修改的文件自动镜像上传到云端同名文件夹；文档保存时也会自动同步回 Google Drive。
+- **自动同步（新）**：指定一个本地文件夹（默认 `%USERPROFILE%\CloudLens`），引擎按设定的间隔扫描，新增或修改的文件自动镜像上传到云端同名文件夹；文档保存时也会自动同步回 Google Drive。概览页有「自动同步」卡片（状态 + 开关 + 设置入口），托盘菜单也可以一键开启/关闭。
 - **传输中心**：上传/下载队列、实时进度、速度、失败原因；上传使用 Google 可续传接口。
 - **多账号**：保存多个 Google 账号，随时切换。
 - **安全存储**：OAuth 令牌存入 Windows 凭据管理器（Credential Manager），不落明文。
@@ -114,8 +114,8 @@ powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 
 - `dist\CloudLens\`：可直接运行的便携目录（`cloudlens.exe` + `cloudlens-engine.exe` + `winfsp-x64.dll` + 离线 WinFsp 安装包）
 - `dist\CloudLens-portable.zip`：便携压缩包
-- `dist\CloudLens-Setup-1.2.0.exe`：单文件安装程序（外壳由 Rust 编译，内嵌 Inno 静默安装包；需要 Inno Setup 6 + Rust）
-- `dist\CloudLens-1.2.0.msix`：MSIX 安装包（自签名，配套 `.cer` 与 `install-msix.ps1`）
+- `dist\CloudLens-Setup-1.2.1.exe`：单文件安装程序（外壳由 Rust 编译，内嵌 Inno 静默安装包；需要 Inno Setup 6 + Rust）
+- `dist\CloudLens-1.2.1.msix`：MSIX 安装包（自签名，配套 `.cer` 与 `install-msix.ps1`）
 
 安装程序分两层：`scripts/installer.iss` 负责真正的文件复制、快捷方式、卸载项与 WinFsp 安装，`installer/`（Rust）只负责那个无边框的极简界面，运行时把内层包解到临时目录并用 `/VERYSILENT` 调用。
 

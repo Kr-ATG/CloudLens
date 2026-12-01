@@ -470,6 +470,11 @@ class AppState extends ChangeNotifier {
           await quitApp();
           return;
         }
+        if (name == 'sync_changed') {
+          await refreshSettings();
+          await refreshSyncStatus();
+          continue;
+        }
         trayCommand.value = name;
       }
     } catch (_) {}

@@ -9,11 +9,11 @@ use std::time::Instant;
 
 const WND_CLASS: &str = "CloudLensTrayMenuWnd";
 const MENU_W: i32 = 252;
-const MENU_H: i32 = 276;
+const MENU_H: i32 = 316;
 const HEADER_H: i32 = 58;
 const ROW_H: i32 = 40;
-const ROW_COUNT: usize = 5;
-const QUIT_TOP: i32 = 226;
+const ROW_COUNT: usize = 6;
+const QUIT_TOP: i32 = 266;
 
 static OPEN_MENU: AtomicIsize = AtomicIsize::new(0);
 static REGISTERED: OnceLock<()> = OnceLock::new();
@@ -172,6 +172,12 @@ pub fn show(owner: isize) {
                 action: "transfers",
                 label: "传输中心".to_string(),
                 glyph: 0xE8AB,
+                danger: false,
+            },
+            Item {
+                action: "toggle_sync",
+                label: if sync_on { "关闭自动同步" } else { "开启自动同步" }.to_string(),
+                glyph: 0xE895,
                 danger: false,
             },
             Item {
@@ -379,7 +385,7 @@ fn state_ref(hwnd: isize) -> Option<&'static MenuState> {
 }
 
 fn row_top(index: usize) -> i32 {
-    if index < 4 {
+    if index < 5 {
         HEADER_H + index as i32 * ROW_H
     } else {
         QUIT_TOP
@@ -387,11 +393,11 @@ fn row_top(index: usize) -> i32 {
 }
 
 fn hit_test(y: i32) -> Option<usize> {
-    if y >= HEADER_H && y < HEADER_H + 4 * ROW_H {
+    if y >= HEADER_H && y < HEADER_H + 5 * ROW_H {
         return Some(((y - HEADER_H) / ROW_H) as usize);
     }
     if y >= QUIT_TOP && y < QUIT_TOP + ROW_H {
-        return Some(4);
+        return Some(5);
     }
     None
 }

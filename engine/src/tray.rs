@@ -46,6 +46,25 @@ pub(crate) fn perform_action(action: &str) {
                 });
             }
         }
+        "toggle_sync" => {
+            if let Some(state) = tray_state() {
+                std::thread::spawn(move || {
+                    let enabled = state.settings().sync.enabled;
+                    if state
+                        .update_settings(|settings| settings.sync.enabled = !enabled)
+                        .is_err()
+                    {
+                        return;
+                    }
+                    if enabled {
+                        state.sync().stop();
+                    } else {
+                        state.sync().restart(state.clone());
+                    }
+                    push_action("sync_changed");
+                });
+            }
+        }
         other => push_action(other),
     }
 }
