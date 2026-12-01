@@ -532,16 +532,16 @@ class _SettingsPageState extends State<SettingsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _menuPreview(context, Icons.cloud_outlined, 'CloudLens 云镜', '所有文件、文件夹、文件夹空白处'),
+                _menuPreview(context, Icons.cloud_upload_outlined, '上传到 CloudLens 云盘', '所有文件、文件夹、文件夹空白处'),
                 const SizedBox(height: 8),
-                _menuPreview(context, Icons.tune_rounded, '上传 / 打开编辑 / 立即同步', '点开后是我们自绘的操作面板'),
+                _menuPreview(context, Icons.sync_rounded, '设置为自动同步', '把所在文件夹设为自动同步目录'),
               ],
             ),
           ),
           const SizedBox(height: 12),
           Text(
             packaged
-                ? '当前是 MSIX 安装包，右键菜单由系统清单注册，会直接出现在 Windows 11 的新版菜单里。'
+                ? '当前是 MSIX 安装包，右键菜单由系统清单注册，会直接出现在 Windows 11 的新版菜单里（两个独立条目）。'
                 : (menu?.win11Note ?? 'Windows 11 会把桌面程序的右键菜单放在「显示更多选项」里（Shift + 右键可直接展开）。'),
             style: TextStyle(fontSize: 11.5, height: 1.55, color: Theme.of(context).colorScheme.onSurface.withOpacity(0.45)),
           ),
@@ -601,7 +601,7 @@ class _SettingsPageState extends State<SettingsPage> {
         children: [
           const SectionHeader(title: '关于 CloudLens'),
           const SizedBox(height: 16),
-          _row(context, '版本', '1.2.1'),
+          _row(context, '版本', '1.2.2'),
           _row(context, 'Rust 引擎', '本地 127.0.0.1'),
           _row(context, 'WinFsp', state.winfspInstalled ? '已安装' : '未安装'),
           _row(context, '当前账号', state.currentAccount?.email ?? '未登录'),

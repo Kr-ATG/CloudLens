@@ -103,6 +103,17 @@ $engineCmd = 'call "{0}" >nul && set "LIBCLANG_PATH={1}" && "{2}" build --releas
 cmd /d /s /c $engineCmd
 if ($LASTEXITCODE -ne 0) { throw "Rust 引擎构建失败（exit $LASTEXITCODE）" }
 
+Write-Host '==> 准备 WebView2 构建依赖（nuget）' -ForegroundColor Cyan
+if (-not (Get-Command nuget -ErrorAction SilentlyContinue)) {
+    $nugetDir = Join-Path $env:LOCALAPPDATA 'CloudLens\tools'
+    New-Item -ItemType Directory -Force -Path $nugetDir | Out-Null
+    $nugetExe = Join-Path $nugetDir 'nuget.exe'
+    if (-not (Test-Path $nugetExe)) {
+        Invoke-WebRequest -Uri 'https://dist.nuget.org/win-x86-commandline/latest/nuget.exe' -OutFile $nugetExe
+    }
+    $env:PATH = "$nugetDir;$env:PATH"
+}
+
 Write-Host '==> 构建 Flutter Windows 应用（release）' -ForegroundColor Cyan
 Push-Location (Join-Path $root 'app')
 try {

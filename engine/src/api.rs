@@ -96,11 +96,13 @@ pub fn router(state: AppState) -> Router {
         .route("/api/shell/menu", post(shell_menu))
         .route("/api/shell/open", post(shell_open))
         .route("/api/shell/upload", post(shell_upload))
-        .route("/api/shell/context-menu", post(shell_context_menu))
+        .route("/api/shell/set-sync", post(shell_set_sync))
         .route("/api/shell/pending", get(shell_pending))
         .route("/api/shell/ack", post(shell_ack))
         .route("/api/tray/poll", get(tray_poll))
         .route("/api/winfsp/install", post(winfsp_install))
+        .route("/api/google/create", post(google_create))
+        .route("/api/google/convert", post(google_convert))
         .layer(CorsLayer::permissive())
         .with_state(state)
 }
@@ -751,22 +753,35 @@ async fn shell_pending(State(_state): State<AppState>) -> ApiResult<shell::Pendi
     Ok(Json(shell::pending()))
 }
 
-/// Explorer 的「CloudLens 云镜」入口：弹出我们自绘的操作面板。
+/// 「设置为自动同步」：把所在文件夹设为同步目录并开启自动同步。
 #[derive(Debug, Deserialize)]
-struct ShellContextMenuBody {
-    #[serde(default)]
-    paths: Vec<String>,
+struct ShellSyncBody {
+    path: String,
 }
 
-async fn shell_context_menu(
+async fn shell_set_sync(
     State(state): State<AppState>,
-    Json(body): Json<ShellContextMenuBody>,
+    Json(body): Json<ShellSyncBody>,
 ) -> ApiResult<serde_json::Value> {
-    if body.paths.is_empty() {
-        return Err(ApiError(anyhow::anyhow!("没有选中任何文件或文件夹")));
+    let path = std::path::PathBuf::from(&body.path);
+    let dir = if path.is_dir() {
+        path
+    } else {
+        path.parent()
+            .map(|parent| parent.to_path_buf())
+            .unwrap_or_default()
+    };
+    if dir.as_os_str().is_empty() || !dir.exists() {
+        return Err(ApiError(anyhow::anyhow!("找不到要同步的文件夹：{}", body.path)));
     }
-    crate::shell_menu::show(state, body.paths);
-    Ok(Json(json!({ "ok": true })))
+    let dir_text = dir.to_string_lossy().to_string();
+    state.update_settings(|settings| {
+        settings.sync.local_dir = dir_text.clone();
+        settings.sync.enabled = true;
+    })?;
+    state.sync().restart(state.clone());
+    crate::tray::push_action("sync_changed");
+    Ok(Json(json!({ "ok": true, "dir": dir_text })))
 }
 
 #[derive(Debug, Deserialize)]
@@ -776,6 +791,8 @@ struct ShellAckBody {
     #[serde(default)]
     uploads: Vec<String>,
     #[serde(default)]
+    syncs: Vec<String>,
+    #[serde(default)]
     menus: Vec<Vec<String>>,
 }
 
@@ -783,7 +800,7 @@ async fn shell_ack(
     State(_state): State<AppState>,
     Json(body): Json<ShellAckBody>,
 ) -> ApiResult<serde_json::Value> {
-    shell::ack(&body.opens, &body.uploads, &body.menus);
+    shell::ack(&body.opens, &body.uploads, &body.syncs, &body.menus);
     Ok(Json(json!({ "ok": true })))
 }
 
@@ -796,6 +813,66 @@ async fn tray_poll(State(_state): State<AppState>) -> ApiResult<serde_json::Valu
 async fn winfsp_install(State(_state): State<AppState>) -> ApiResult<serde_json::Value> {
     shell::install_winfsp()?;
     Ok(Json(json!({ "ok": true })))
+}
+
+// ---------------------------------------------------------------------------
+// Google 原生文档（网页编辑器 + Gemini）
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Deserialize)]
+struct GoogleCreateBody {
+    kind: String,
+    name: String,
+    parent: Option<String>,
+}
+
+fn google_mime(kind: &str) -> anyhow::Result<&'static str> {
+    match kind {
+        "doc" | "document" | "docx" => Ok(crate::google::GOOGLE_DOC),
+        "sheet" | "spreadsheet" | "xlsx" => Ok(crate::google::GOOGLE_SHEET),
+        "slides" | "presentation" | "pptx" => Ok(crate::google::GOOGLE_SLIDES),
+        other => Err(anyhow::anyhow!("不支持的 Google 文档类型：{other}")),
+    }
+}
+
+async fn google_create(
+    State(state): State<AppState>,
+    Json(body): Json<GoogleCreateBody>,
+) -> ApiResult<FileItem> {
+    let mime = google_mime(&body.kind)?;
+    let client = state.drive(None)?;
+    let parent = body.parent.unwrap_or_else(|| "root".to_string());
+    let name = body.name;
+    let entry = blocking(move || client.create_google_file(&parent, &name, mime)).await?;
+    Ok(Json(FileItem::from(&entry)))
+}
+
+#[derive(Debug, Deserialize)]
+struct GoogleConvertBody {
+    file_id: Option<String>,
+    path: Option<String>,
+    kind: Option<String>,
+}
+
+async fn google_convert(
+    State(state): State<AppState>,
+    Json(body): Json<GoogleConvertBody>,
+) -> ApiResult<FileItem> {
+    let kind = body.kind.as_deref().unwrap_or("doc");
+    let mime = google_mime(kind)?;
+    let client = state.drive(None)?;
+    if let Some(file_id) = body.file_id {
+        let entry = blocking(move || client.copy_as_google(&file_id, mime)).await?;
+        return Ok(Json(FileItem::from(&entry)));
+    }
+    if let Some(path) = body.path {
+        let entry = blocking(move || {
+            client.convert_local("root", std::path::Path::new(&path), mime)
+        })
+        .await?;
+        return Ok(Json(FileItem::from(&entry)));
+    }
+    Err(ApiError(anyhow::anyhow!("缺少 file_id 或 path")))
 }
 
 // ---------------------------------------------------------------------------

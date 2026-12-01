@@ -11,9 +11,11 @@ use std::sync::{LazyLock, Mutex};
 
 use crate::config;
 
-pub const VERB_MENU: &str = "CloudLens.Menu";
-/// 旧版本用过的动词，升级时顺手清理。
 pub const VERB_UPLOAD: &str = "CloudLens.Upload";
+pub const VERB_SYNC: &str = "CloudLens.Sync";
+/// 旧版本的单入口，升级时清理。
+pub const VERB_MENU: &str = "CloudLens.Menu";
+
 pub const VERB_OPEN: &str = "CloudLens.Open";
 
 /// 旧版本为 Office 扩展名注册过「打开并编辑」，升级时清理。
@@ -72,25 +74,29 @@ pub fn install_menu() -> Result<MenuStatus> {
     let engine = engine_exe();
     let app = app_exe();
     let icon = if app.exists() { app.clone() } else { engine.clone() };
-    let menu = command_line(&engine, "--shell-menu \"%1\"");
-    let menu_background = command_line(&engine, "--shell-menu \"%V\"");
+    let upload = command_line(&engine, "--shell-upload \"%1\"");
+    let upload_background = command_line(&engine, "--shell-upload \"%V\"");
+    let sync = command_line(&engine, "--shell-sync \"%1\"");
 
-    // 系统菜单里只放一个「CloudLens 云镜」入口，点开后是自绘面板。
+    // 两个独立的右键菜单项：上传到云盘 / 设置为自动同步
     for root in ["*", "Directory", "Drive"] {
-        set_verb(root, VERB_MENU, "CloudLens 云镜", &menu, &icon, "Document")?;
+        set_verb(root, VERB_UPLOAD, "上传到 CloudLens 云盘", &upload, &icon, "Document")?;
     }
     set_verb(
         "Directory\\Background",
-        VERB_MENU,
-        "CloudLens 云镜",
-        &menu_background,
+        VERB_UPLOAD,
+        "上传此文件夹到 CloudLens 云盘",
+        &upload_background,
         &icon,
         "Single",
     )?;
-
-    // 清理旧版本直接注册的「上传 / 打开」动词
     for root in ["*", "Directory", "Directory\\Background", "Drive"] {
-        let _ = delete_verb(root, VERB_UPLOAD);
+        set_verb(root, VERB_SYNC, "设置为自动同步", &sync, &icon, "Document")?;
+    }
+
+    // 清理旧版本的单入口 / 打开动词
+    for root in ["*", "Directory", "Directory\\Background", "Drive"] {
+        let _ = delete_verb(root, VERB_MENU);
     }
     for ext in OFFICE_EXTENSIONS {
         let _ = delete_verb(&format!("SystemFileAssociations\\.{ext}"), VERB_OPEN);
@@ -100,22 +106,24 @@ pub fn install_menu() -> Result<MenuStatus> {
 
 pub fn uninstall_menu() -> Result<MenuStatus> {
     for root in ["*", "Directory", "Directory\\Background", "Drive"] {
-        delete_verb(root, VERB_MENU)?;
-        let _ = delete_verb(root, VERB_UPLOAD);
+        delete_verb(root, VERB_UPLOAD)?;
+        let _ = delete_verb(root, VERB_SYNC);
+        let _ = delete_verb(root, VERB_MENU);
     }
     for ext in OFFICE_EXTENSIONS {
         let _ = delete_verb(&format!("SystemFileAssociations\\.{ext}"), VERB_OPEN);
     }
     Ok(status())
 }
-
 pub fn status() -> MenuStatus {
     let hkcu = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
-    let menu_key = format!(r"Software\Classes\*\shell\{VERB_MENU}");
-    let installed = hkcu.open_subkey(&menu_key).is_ok();
+    let upload_key = format!(r"Software\Classes\*\shell\{VERB_UPLOAD}");
+    let sync_key = format!(r"Software\Classes\*\shell\{VERB_SYNC}");
+    let installed = hkcu.open_subkey(&upload_key).is_ok();
+    let sync_installed = hkcu.open_subkey(&sync_key).is_ok();
     MenuStatus {
         installed,
-        open_installed: installed,
+        open_installed: sync_installed,
         app_running: is_app_running(),
         engine_exe: engine_exe().to_string_lossy().to_string(),
         app_exe: app_exe().to_string_lossy().to_string(),
@@ -134,6 +142,8 @@ pub struct PendingQueue {
     pub opens: Vec<String>,
     #[serde(default)]
     pub uploads: Vec<String>,
+    #[serde(default)]
+    pub syncs: Vec<String>,
     /// 应用没运行时积压的「CloudLens 云镜」面板请求（每组是选中的路径）。
     #[serde(default)]
     pub menus: Vec<Vec<String>>,
@@ -181,6 +191,14 @@ pub fn push_upload(path: &str) {
     save_queue(&queue);
 }
 
+pub fn push_sync(path: &str) {
+    let mut queue = QUEUE.lock().unwrap();
+    if !queue.syncs.iter().any(|p| p.eq_ignore_ascii_case(path)) {
+        queue.syncs.push(path.to_string());
+    }
+    save_queue(&queue);
+}
+
 pub fn push_menu(paths: Vec<String>) {
     if paths.is_empty() {
         return;
@@ -192,7 +210,7 @@ pub fn push_menu(paths: Vec<String>) {
     save_queue(&queue);
 }
 
-pub fn ack(opens: &[String], uploads: &[String], menus: &[Vec<String>]) {
+pub fn ack(opens: &[String], uploads: &[String], syncs: &[String], menus: &[Vec<String>]) {
     let mut queue = QUEUE.lock().unwrap();
     queue
         .opens
@@ -200,6 +218,9 @@ pub fn ack(opens: &[String], uploads: &[String], menus: &[Vec<String>]) {
     queue
         .uploads
         .retain(|item| !uploads.iter().any(|done| done.eq_ignore_ascii_case(item)));
+    queue
+        .syncs
+        .retain(|item| !syncs.iter().any(|done| done.eq_ignore_ascii_case(item)));
     queue.menus.retain(|item| !menus.iter().any(|done| done == item));
     save_queue(&queue);
 }
@@ -255,11 +276,27 @@ pub fn cli_open(path: &str) -> Result<()> {
     Ok(())
 }
 
-pub fn cli_upload(path: &str) -> Result<()> {
-    if post_to_engine("/api/shell/upload", serde_json::json!({ "path": path })) {
+pub fn cli_upload(paths: &[String]) -> Result<()> {
+    let mut launch = false;
+    for path in paths {
+        if post_to_engine("/api/shell/upload", serde_json::json!({ "path": path })) {
+            continue;
+        }
+        push_upload(path);
+        launch = true;
+    }
+    if launch {
+        launch_app();
+    }
+    Ok(())
+}
+
+/// 「设置为自动同步」：把所在文件夹设为同步目录并开启自动同步。
+pub fn cli_sync(path: &str) -> Result<()> {
+    if post_to_engine("/api/shell/set-sync", serde_json::json!({ "path": path })) {
         return Ok(());
     }
-    push_upload(path);
+    push_sync(path);
     launch_app();
     Ok(())
 }

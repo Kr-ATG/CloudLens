@@ -27,7 +27,7 @@ fn action_queue() -> &'static Mutex<Vec<String>> {
     ACTIONS.get_or_init(|| Mutex::new(Vec::new()))
 }
 
-fn push_action(action: &str) {
+pub(crate) fn push_action(action: &str) {
     let mut queue = action_queue().lock();
     if queue.len() < 32 {
         queue.push(action.to_string());

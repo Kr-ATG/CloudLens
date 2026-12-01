@@ -13,6 +13,20 @@ use std::time::Duration;
 pub const DRIVE_API: &str = "https://www.googleapis.com/drive/v3";
 pub const UPLOAD_API: &str = "https://www.googleapis.com/upload/drive/v3/files";
 
+/// Google 原生文档类型（网页编辑器 + Gemini）。
+pub const GOOGLE_DOC: &str = "application/vnd.google-apps.document";
+pub const GOOGLE_SHEET: &str = "application/vnd.google-apps.spreadsheet";
+pub const GOOGLE_SLIDES: &str = "application/vnd.google-apps.presentation";
+
+pub fn google_web_link(id: &str, mime: &str) -> String {
+    match mime {
+        GOOGLE_DOC => format!("https://docs.google.com/document/d/{id}/edit"),
+        GOOGLE_SHEET => format!("https://docs.google.com/spreadsheets/d/{id}/edit"),
+        GOOGLE_SLIDES => format!("https://docs.google.com/presentation/d/{id}/edit"),
+        _ => format!("https://drive.google.com/file/d/{id}/view"),
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct DriveEntry {
@@ -386,8 +400,50 @@ impl DriveClient {
         self.json(self.http()?.post(url).json(&body))
     }
 
-    pub fn rename(&self, id: &str, name: &str) -> Result<DriveEntry> {
+    /// 新建一个 Google 原生文档（文档 / 表格 / 演示文稿），返回带网页编辑器链接的条目。
+    pub fn create_google_file(&self, parent: &str, name: &str, mime: &str) -> Result<DriveEntry> {
         if self.demo {
+            let id = format!("g_{}", uuid::Uuid::new_v4());
+            let mut entry = demo_entry(&id, name, mime, 0);
+            entry.web_view_link = Some(google_web_link(&id, mime));
+            return Ok(entry);
+        }
+        let body = json!({
+            "name": name,
+            "mimeType": mime,
+            "parents": [parent]
+        });
+        let url = format!(
+            "{DRIVE_API}/files?fields=id,name,mimeType,size,modifiedTime,webViewLink,iconLink"
+        );
+        self.json(self.http()?.post(url).json(&body))
+    }
+
+    /// 把一个已有文件复制并转换成 Google 原生格式（例如 .docx → Google 文档）。
+    pub fn copy_as_google(&self, file_id: &str, mime: &str) -> Result<DriveEntry> {
+        if self.demo {
+            let id = format!("g_{}", uuid::Uuid::new_v4());
+            let mut entry = demo_entry(&id, "Google 文档", mime, 0);
+            entry.web_view_link = Some(google_web_link(&id, mime));
+            return Ok(entry);
+        }
+        let body = json!({ "mimeType": mime });
+        let url = format!(
+            "{DRIVE_API}/files/{}/copy?fields=id,name,mimeType,size,modifiedTime,webViewLink,iconLink",
+            urlencoding::encode(file_id)
+        );
+        self.json(self.http()?.post(url).json(&body))
+    }
+
+    /// 上传本地 Office 文件并转换成 Google 原生格式（中间文件会被移到回收站）。
+    pub fn convert_local(&self, parent: &str, src: &Path, mime: &str) -> Result<DriveEntry> {
+        let uploaded = self.upload_from(parent, src, |_, _| {})?;
+        let result = self.copy_as_google(&uploaded.id, mime);
+        let _ = self.trash(&uploaded.id);
+        result
+    }
+
+    pub fn rename(&self, id: &str, name: &str) -> Result<DriveEntry> {        if self.demo {
             let mut entry = self.get(id)?;
             entry.name = name.to_string();
             return Ok(entry);

@@ -10,6 +10,7 @@ import '../theme.dart';
 import '../utils.dart';
 import '../widgets/common.dart';
 import 'doc_editor_page.dart';
+import 'google_editor_page.dart';
 
 class FilesPage extends StatefulWidget {
   const FilesPage({super.key, this.active = true});
@@ -192,6 +193,78 @@ class _FilesPageState extends State<FilesPage> {
     return name.endsWith('.docx') || name.endsWith('.xlsx') || name.endsWith('.pptx');
   }
 
+  bool _isGoogle(FileItem item) => (item.mimeType ?? '').startsWith('application/vnd.google-apps.');
+
+  String? _googleUrl(FileItem item) {
+    switch (item.mimeType ?? '') {
+      case 'application/vnd.google-apps.document':
+        return 'https://docs.google.com/document/d/${item.id}/edit';
+      case 'application/vnd.google-apps.spreadsheet':
+        return 'https://docs.google.com/spreadsheets/d/${item.id}/edit';
+      case 'application/vnd.google-apps.presentation':
+        return 'https://docs.google.com/presentation/d/${item.id}/edit';
+    }
+    return null;
+  }
+
+  Future<void> _openGoogle(FileItem item) async {
+    final url = item.webViewLink ?? _googleUrl(item);
+    if (url == null) return;
+    await openGoogleEditor(context, url, title: item.name);
+  }
+
+  Future<void> _convertToGoogle(FileItem item) async {
+    final lower = item.name.toLowerCase();
+    final kind = lower.endsWith('.xlsx') ? 'sheet' : (lower.endsWith('.pptx') ? 'slides' : 'doc');
+    try {
+      final doc = await context.read<AppState>().convertToGoogle(fileId: item.id, kind: kind);
+      if (!mounted) return;
+      final url = doc.webViewLink ?? _googleUrl(doc);
+      if (url == null) throw Exception('Google 没有返回文档链接');
+      await openGoogleEditor(context, url, title: doc.name);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('转换失败：$e')));
+    }
+  }
+
+  Future<void> _newGoogleDoc(String kind) async {
+    final defaultName = switch (kind) {
+      'sheet' => '未命名表格',
+      'slides' => '未命名演示文稿',
+      _ => '未命名文档',
+    };
+    final controller = TextEditingController(text: defaultName);
+    final name = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('新建 Google 文档'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(hintText: '文件名'),
+          onSubmitted: (value) => Navigator.pop(context, value),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
+          FilledButton(onPressed: () => Navigator.pop(context, controller.text.trim()), child: const Text('创建并打开')),
+        ],
+      ),
+    );
+    if (name == null || name.trim().isEmpty) return;
+    try {
+      final doc = await context.read<AppState>().createGoogleDoc(kind, name.trim(), parent: _currentId);
+      await _load();
+      if (!mounted) return;
+      final url = doc.webViewLink ?? _googleUrl(doc);
+      if (url == null) throw Exception('Google 没有返回文档链接');
+      await openGoogleEditor(context, url, title: doc.name);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('新建失败：$e')));
+    }
+  }
+
   Future<void> _openDoc(FileItem item) async {
     final state = context.read<AppState>();
     try {
@@ -366,6 +439,8 @@ class _FilesPageState extends State<FilesPage> {
                 onSelected: (value) {
                   if (value == 'folder') {
                     _newFolder();
+                  } else if (value.startsWith('google-')) {
+                    _newGoogleDoc(value.substring(7));
                   } else {
                     _newDoc(value);
                   }
@@ -373,9 +448,13 @@ class _FilesPageState extends State<FilesPage> {
                 itemBuilder: (context) => const [
                   PopupMenuItem(value: 'folder', child: Text('新建文件夹')),
                   PopupMenuDivider(),
-                  PopupMenuItem(value: 'docx', child: Text('Word 文档')),
-                  PopupMenuItem(value: 'xlsx', child: Text('Excel 表格')),
-                  PopupMenuItem(value: 'pptx', child: Text('PPT 演示文稿')),
+                  PopupMenuItem(value: 'google-doc', child: Text('Google 文档')),
+                  PopupMenuItem(value: 'google-sheet', child: Text('Google 表格')),
+                  PopupMenuItem(value: 'google-slides', child: Text('Google 演示文稿')),
+                  PopupMenuDivider(),
+                  PopupMenuItem(value: 'docx', child: Text('本地 Word 文档')),
+                  PopupMenuItem(value: 'xlsx', child: Text('本地 Excel 表格')),
+                  PopupMenuItem(value: 'pptx', child: Text('本地 PPT 演示文稿')),
                 ],
                 child: Container(
                   height: 40,
@@ -533,7 +612,9 @@ class _FilesPageState extends State<FilesPage> {
         onTap: () => setState(() => _selected = item),
         onDoubleTap: item.isFolder
             ? () => _enter(item)
-            : (_isOffice(item) ? () => _openDoc(item) : () => _download(item)),
+            : (_isGoogle(item)
+                ? () => _openGoogle(item)
+                : (_isOffice(item) ? () => _openDoc(item) : () => _download(item))),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
           child: Row(
@@ -575,6 +656,12 @@ class _FilesPageState extends State<FilesPage> {
                       case 'edit':
                         _openDoc(item);
                         break;
+                      case 'google-open':
+                        _openGoogle(item);
+                        break;
+                      case 'google-convert':
+                        _convertToGoogle(item);
+                        break;
                       case 'download':
                         _download(item);
                         break;
@@ -589,7 +676,11 @@ class _FilesPageState extends State<FilesPage> {
                   itemBuilder: (context) => [
                     if (item.isFolder)
                       const PopupMenuItem(value: 'open', child: Text('打开')),
-                    if (_isOffice(item)) const PopupMenuItem(value: 'edit', child: Text('打开并编辑')),
+                    if (_isGoogle(item))
+                      const PopupMenuItem(value: 'google-open', child: Text('在 Google 编辑器中打开')),
+                    if (_isOffice(item)) const PopupMenuItem(value: 'edit', child: Text('本地编辑器打开')),
+                    if (_isOffice(item))
+                      const PopupMenuItem(value: 'google-convert', child: Text('用 Google 文档打开（转换）')),
                     if (!item.isFolder && !_isOffice(item) && item.webViewLink != null)
                       const PopupMenuItem(value: 'open', child: Text('在网页打开')),
                     if (!item.isFolder) const PopupMenuItem(value: 'download', child: Text('下载到本地')),

@@ -4,12 +4,14 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../api.dart';
 import '../app_state.dart';
 import '../models/office.dart';
 import '../theme.dart';
 import '../utils.dart';
 import '../widgets/common.dart';
 import 'doc_editor_page.dart';
+import 'google_editor_page.dart';
 
 class DocsPage extends StatefulWidget {
   const DocsPage({super.key});
@@ -122,6 +124,58 @@ class _DocsPageState extends State<DocsPage> {
     }
   }
 
+  Future<void> _createGoogle(String kind) async {
+    final defaultName = switch (kind) {
+      'sheet' => '未命名表格',
+      'slides' => '未命名演示文稿',
+      _ => '未命名文档',
+    };
+    final controller = TextEditingController(text: defaultName);
+    final name = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('新建 Google 文档'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(hintText: '文件名'),
+          onSubmitted: (value) => Navigator.pop(context, value),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
+          FilledButton(onPressed: () => Navigator.pop(context, controller.text.trim()), child: const Text('创建并打开')),
+        ],
+      ),
+    );
+    if (name == null || name.trim().isEmpty) return;
+    setState(() => _creating = kind);
+    final state = context.read<AppState>();
+    try {
+      final doc = await state.createGoogleDoc(kind, name.trim());
+      if (!mounted) return;
+      final url = doc.webViewLink ?? _googleUrl(doc);
+      if (url == null) throw Exception('Google 没有返回文档链接');
+      await openGoogleEditor(context, url, title: doc.name);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('新建失败：$e')));
+    } finally {
+      if (mounted) setState(() => _creating = null);
+    }
+  }
+
+  String? _googleUrl(FileItem doc) {
+    switch (doc.mimeType) {
+      case 'application/vnd.google-apps.document':
+        return 'https://docs.google.com/document/d/${doc.id}/edit';
+      case 'application/vnd.google-apps.spreadsheet':
+        return 'https://docs.google.com/spreadsheets/d/${doc.id}/edit';
+      case 'application/vnd.google-apps.presentation':
+        return 'https://docs.google.com/presentation/d/${doc.id}/edit';
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
@@ -135,10 +189,35 @@ class _DocsPageState extends State<DocsPage> {
               const Text('文档', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: -0.4)),
               const SizedBox(width: 12),
               Text(
-                '直接查看、新建、编辑 Word / Excel / PPT',
+                'Google 官方编辑器（含 Gemini）+ 本地 Office 编辑',
                 style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurface.withOpacity(0.45)),
               ),
               const Spacer(),
+              PopupMenuButton<String>(
+                tooltip: '新建本地 Office 文档',
+                onSelected: _create,
+                itemBuilder: (context) => const [
+                  PopupMenuItem(value: 'docx', child: Text('本地 Word 文档')),
+                  PopupMenuItem(value: 'xlsx', child: Text('本地 Excel 表格')),
+                  PopupMenuItem(value: 'pptx', child: Text('本地 PPT 演示文稿')),
+                ],
+                child: Container(
+                  height: 40,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Theme.of(context).colorScheme.outline.withOpacity(0.9)),
+                  ),
+                  child: const Row(
+                    children: [
+                      Icon(Icons.laptop_windows_outlined, size: 16),
+                      SizedBox(width: 6),
+                      Text('本地 Office', style: TextStyle(fontSize: 12.5)),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
               OutlinedButton.icon(
                 onPressed: _pickLocal,
                 icon: const Icon(Icons.folder_open_outlined, size: 16),
@@ -153,11 +232,11 @@ class _DocsPageState extends State<DocsPage> {
           ],
           Row(
             children: [
-              Expanded(child: _createCard(context, 'docx', 'Word 文档', '标题、正文、列表、表格', Icons.description_outlined)),
+              Expanded(child: _createCard(context, 'doc', 'Google 文档', '官方编辑器 · Gemini AI', Icons.description_outlined)),
               const SizedBox(width: 14),
-              Expanded(child: _createCard(context, 'xlsx', 'Excel 表格', '单元格、公式、多工作表', Icons.table_chart_outlined)),
+              Expanded(child: _createCard(context, 'sheet', 'Google 表格', '官方编辑器 · Gemini AI', Icons.table_chart_outlined)),
               const SizedBox(width: 14),
-              Expanded(child: _createCard(context, 'pptx', 'PPT 演示文稿', '幻灯片、文本框、版式', Icons.slideshow_outlined)),
+              Expanded(child: _createCard(context, 'slides', 'Google 演示文稿', '官方编辑器 · Gemini AI', Icons.slideshow_outlined)),
             ],
           ),
           const SizedBox(height: 22),
@@ -261,7 +340,7 @@ class _DocsPageState extends State<DocsPage> {
                 const Text('开启 Windows 右键菜单', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 2),
                 Text(
-                  '右键任意文件或文件夹，选择「CloudLens 云镜」即可上传、打开编辑或立即同步。',
+                  '右键任意文件或文件夹，选择「上传到 CloudLens 云盘」或「设置为自动同步」。',
                   style: TextStyle(fontSize: 11.5, color: Theme.of(context).colorScheme.onSurface.withOpacity(0.45)),
                 ),
               ],
@@ -292,7 +371,7 @@ class _DocsPageState extends State<DocsPage> {
       padding: EdgeInsets.zero,
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
-        onTap: busy ? null : () => _create(kind),
+        onTap: busy ? null : () => _createGoogle(kind),
         child: Padding(
           padding: const EdgeInsets.all(18),
           child: Row(

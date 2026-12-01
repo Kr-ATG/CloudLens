@@ -359,14 +359,16 @@ class ShellMenuStatus {
 }
 
 class ShellPending {
-  ShellPending({required this.opens, required this.uploads, required this.menus});
+  ShellPending({required this.opens, required this.uploads, required this.syncs, required this.menus});
   final List<String> opens;
   final List<String> uploads;
+  final List<String> syncs;
   final List<List<String>> menus;
 
   factory ShellPending.fromJson(Map<String, dynamic> json) => ShellPending(
         opens: (json['opens'] as List<dynamic>? ?? []).map((e) => e.toString()).toList(),
         uploads: (json['uploads'] as List<dynamic>? ?? []).map((e) => e.toString()).toList(),
+        syncs: (json['syncs'] as List<dynamic>? ?? []).map((e) => e.toString()).toList(),
         menus: (json['menus'] as List<dynamic>? ?? [])
             .map((group) => (group as List<dynamic>).map((e) => e.toString()).toList())
             .toList(),

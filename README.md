@@ -10,8 +10,8 @@ CloudLens 是一个 **Flutter + Rust** 的 Windows 桌面应用：Rust 引擎直
 
 | 版本 | 文件 | 说明 |
 | --- | --- | --- |
-| **MSIX（推荐）** | `CloudLens-1.2.1.msix` | Windows 11 22H2+：带包标识，右键菜单直接进入**新版菜单**（不是「显示更多选项」）；首次安装需运行 `install-msix.ps1` 导入自签名证书 |
-| **安装版** | `CloudLens-Setup-1.2.1.exe` | 无边框极简安装器；系统缺少 WinFsp 驱动时自动安装；右键菜单在 Win11 的「显示更多选项」里 |
+| **MSIX（推荐）** | `CloudLens-1.2.2.msix` | Windows 11 22H2+：带包标识，右键菜单直接进入**新版菜单**（不是「显示更多选项」）；首次安装需运行 `install-msix.ps1` 导入自签名证书 |
+| **安装版** | `CloudLens-Setup-1.2.2.exe` | 无边框极简安装器；系统缺少 WinFsp 驱动时自动安装；右键菜单在 Win11 的「显示更多选项」里 |
 | **便携版** | `CloudLens-portable.zip` | 解压即用，不写注册表；挂载前需手动安装包内 `installers\WinFsp-2.1.25156.msi` |
 
 到 [Releases](https://github.com/Kr-ATG/CloudLens/releases/latest) 下载最新版本。系统要求：Windows 10/11 x64（新版右键菜单需要 Windows 11 22H2+）。
@@ -115,8 +115,8 @@ powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 
 - `dist\CloudLens\`：可直接运行的便携目录（`cloudlens.exe` + `cloudlens-engine.exe` + `winfsp-x64.dll` + 离线 WinFsp 安装包）
 - `dist\CloudLens-portable.zip`：便携压缩包
-- `dist\CloudLens-Setup-1.2.1.exe`：单文件安装程序（外壳由 Rust 编译，内嵌 Inno 静默安装包；需要 Inno Setup 6 + Rust）
-- `dist\CloudLens-1.2.1.msix`：MSIX 安装包（自签名，配套 `.cer` 与 `install-msix.ps1`）
+- `dist\CloudLens-Setup-1.2.2.exe`：单文件安装程序（外壳由 Rust 编译，内嵌 Inno 静默安装包；需要 Inno Setup 6 + Rust）
+- `dist\CloudLens-1.2.2.msix`：MSIX 安装包（自签名，配套 `.cer` 与 `install-msix.ps1`）
 
 安装程序分两层：`scripts/installer.iss` 负责真正的文件复制、快捷方式、卸载项与 WinFsp 安装，`installer/`（Rust）只负责那个无边框的极简界面，运行时把内层包解到临时目录并用 `/VERYSILENT` 调用。
 

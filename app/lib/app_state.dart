@@ -308,6 +308,26 @@ class AppState extends ChangeNotifier {
     return OfficeDoc.fromJson(json);
   }
 
+  /// 新建 Google 原生文档（文档 / 表格 / 演示文稿），用官方网页编辑器打开。
+  Future<FileItem> createGoogleDoc(String kind, String name, {String parent = 'root'}) async {
+    final json = await api.post('/api/google/create', {
+      'kind': kind,
+      'name': name,
+      'parent': parent,
+    }) as Map<String, dynamic>;
+    return FileItem.fromJson(json);
+  }
+
+  /// 把云端 Office 文件（或本地文件）转换成 Google 原生格式。
+  Future<FileItem> convertToGoogle({String? fileId, String? path, String kind = 'doc'}) async {
+    final json = await api.post('/api/google/convert', {
+      'file_id': fileId,
+      'path': path,
+      'kind': kind,
+    }) as Map<String, dynamic>;
+    return FileItem.fromJson(json);
+  }
+
   Future<OfficeDoc> openCloudDoc(FileItem file, {String parent = 'root'}) async {
     final json = await api.post('/api/office/open', {
       'file_id': file.id,
@@ -505,18 +525,21 @@ class AppState extends ChangeNotifier {
         lastShellMessage = '上传失败：$e';
       }
     }
-    final handledMenus = <List<String>>[];
-    for (final paths in pending.menus) {
-      handledMenus.add(paths);
+    final handledSyncs = <String>[];
+    for (final path in pending.syncs) {
+      handledSyncs.add(path);
       try {
-        await api.post('/api/shell/context-menu', {'paths': paths});
+        await api.post('/api/shell/set-sync', {'path': path});
+        await refreshSettings();
+        await refreshSyncStatus();
       } catch (_) {}
     }
     try {
       await api.post('/api/shell/ack', {
         'opens': handledOpens,
         'uploads': handledUploads,
-        'menus': handledMenus,
+        'syncs': handledSyncs,
+        'menus': <List<String>>[],
       });
     } catch (_) {}
     if (handledUploads.isNotEmpty) {

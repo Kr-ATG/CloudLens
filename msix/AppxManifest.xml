@@ -11,7 +11,7 @@
   <Identity
     Name="KrATG.CloudLens"
     Publisher="CN=CloudLens"
-    Version="1.2.1.0"
+    Version="1.2.2.0"
     ProcessorArchitecture="x64" />
 
   <Properties>
@@ -57,13 +57,13 @@
         <desktop4:Extension Category="windows.fileExplorerContextMenus">
           <desktop4:FileExplorerContextMenus>
             <desktop5:ItemType Type="*">
-              <desktop5:Verb Id="CloudLensMenu" Clsid="A3B7C1D2-4E5F-4A6B-9C8D-0E1F2A3B4C5D" />
+              <desktop5:Verb Id="CloudLensUpload" Clsid="A3B7C1D2-4E5F-4A6B-9C8D-0E1F2A3B4C5D" />
             </desktop5:ItemType>
             <desktop5:ItemType Type="Directory">
-              <desktop5:Verb Id="CloudLensMenu" Clsid="A3B7C1D2-4E5F-4A6B-9C8D-0E1F2A3B4C5D" />
+              <desktop5:Verb Id="CloudLensUpload" Clsid="A3B7C1D2-4E5F-4A6B-9C8D-0E1F2A3B4C5D" />
             </desktop5:ItemType>
             <desktop5:ItemType Type="Directory\Background">
-              <desktop5:Verb Id="CloudLensMenu" Clsid="A3B7C1D2-4E5F-4A6B-9C8D-0E1F2A3B4C5D" />
+              <desktop5:Verb Id="CloudLensUpload" Clsid="A3B7C1D2-4E5F-4A6B-9C8D-0E1F2A3B4C5D" />
             </desktop5:ItemType>
           </desktop4:FileExplorerContextMenus>
         </desktop4:Extension>

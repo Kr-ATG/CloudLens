@@ -8,7 +8,6 @@ mod mount;
 mod notify;
 mod office;
 mod shell;
-mod shell_menu;
 mod state;
 mod sync;
 mod transfers;
@@ -78,8 +77,8 @@ fn handle_shell_cli() -> Option<i32> {
     let path = rest.first().cloned().unwrap_or_default();
     let result = match flag.as_str() {
         "--shell-open" => shell::cli_open(&path),
-        "--shell-upload" => shell::cli_upload(&path),
-        "--shell-menu" => shell::cli_menu(&rest),
+        "--shell-upload" => shell::cli_upload(&rest),
+        "--shell-sync" => shell::cli_sync(&path),
         "--shell-install" => shell::cli_install_menu(),
         "--shell-uninstall" => shell::cli_uninstall_menu(),
         _ => return None,

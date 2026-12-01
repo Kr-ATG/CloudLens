@@ -1,10 +1,10 @@
-// CloudLens Windows 11 新版右键菜单扩展（IExplorerCommand）。
+// CloudLens Windows 右键菜单扩展（IExplorerCommand）。
 //
-// Explorer 原生菜单的条目由系统绘制，无法换肤；所以这里只注册一个
-// 「CloudLens 云镜」入口，点击后由引擎弹出我们自绘的操作面板
-// （上传 / 打开编辑 / 立即同步 / 打开主界面）。
+// 两个独立菜单项：
+//   · 上传到 CloudLens 云盘   → cloudlens-engine.exe --shell-upload "<path>"...
+//   · 设置为自动同步           → cloudlens-engine.exe --shell-sync "<path>"
 //
-// 由 MSIX 包以 COM surrogate（dllhost.exe）方式加载。
+// MSIX 包通过 COM surrogate（dllhost.exe）加载；未打包版本通过 HKCU 动词调用同一个 exe。
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -22,8 +22,11 @@
 namespace {
 
 // {A3B7C1D2-4E5F-4A6B-9C8D-0E1F2A3B4C5D}
-const CLSID kClsidMenu = {
+const CLSID kClsidUpload = {
     0xA3B7C1D2, 0x4E5F, 0x4A6B, {0x9C, 0x8D, 0x0E, 0x1F, 0x2A, 0x3B, 0x4C, 0x5D}};
+// {B4C8D2E3-5F60-4B7C-8D9E-1F2A3B4C5D6E}
+const CLSID kClsidSync = {
+    0xB4C8D2E3, 0x5F60, 0x4B7C, {0x8D, 0x9E, 0x1F, 0x2A, 0x3B, 0x4C, 0x5D, 0x6E}};
 
 HINSTANCE g_instance = nullptr;
 LONG g_object_count = 0;
@@ -48,7 +51,9 @@ std::wstring IconPath() {
 
 class ExplorerCommand final : public IExplorerCommand {
  public:
-  ExplorerCommand() { InterlockedIncrement(&g_object_count); }
+  explicit ExplorerCommand(bool sync) : sync_(sync) {
+    InterlockedIncrement(&g_object_count);
+  }
 
   // IUnknown
   IFACEMETHODIMP QueryInterface(REFIID riid, void** ppv) override {
@@ -77,7 +82,7 @@ class ExplorerCommand final : public IExplorerCommand {
 
   // IExplorerCommand
   IFACEMETHODIMP GetTitle(IShellItemArray*, PWSTR* name) override {
-    return SHStrDupW(L"CloudLens 云镜", name);
+    return SHStrDupW(sync_ ? L"设置为自动同步" : L"上传到 CloudLens 云盘", name);
   }
 
   IFACEMETHODIMP GetIcon(IShellItemArray*, PWSTR* icon) override {
@@ -86,14 +91,16 @@ class ExplorerCommand final : public IExplorerCommand {
   }
 
   IFACEMETHODIMP GetToolTip(IShellItemArray*, PWSTR* tip) override {
-    return SHStrDupW(L"上传到云盘、打开编辑或立即同步", tip);
+    return SHStrDupW(sync_ ? L"把这个文件夹设为 CloudLens 自动同步目录"
+                           : L"上传到 CloudLens 云盘（支持文件和整个文件夹）",
+                     tip);
   }
 
   IFACEMETHODIMP GetCanonicalName(GUID* guid) override {
     if (guid == nullptr) {
       return E_POINTER;
     }
-    *guid = kClsidMenu;
+    *guid = sync_ ? kClsidSync : kClsidUpload;
     return S_OK;
   }
 
@@ -110,10 +117,10 @@ class ExplorerCommand final : public IExplorerCommand {
       return E_INVALIDARG;
     }
     DWORD count = 0;
-    if (FAILED(items->GetCount(&count))) {
+    if (FAILED(items->GetCount(&count)) || count == 0) {
       return S_OK;
     }
-    std::wstring arguments = L"--shell-menu";
+    std::wstring arguments = sync_ ? L"--shell-sync" : L"--shell-upload";
     for (DWORD index = 0; index < count; ++index) {
       IShellItem* item = nullptr;
       if (FAILED(items->GetItemAt(index, &item)) || item == nullptr) {
@@ -128,8 +135,11 @@ class ExplorerCommand final : public IExplorerCommand {
         CoTaskMemFree(path);
       }
       item->Release();
+      if (sync_) {
+        break;  // 自动同步只取第一个路径（文件则取其所在文件夹）
+      }
     }
-    if (arguments.size() <= wcslen(L"--shell-menu")) {
+    if (arguments.size() <= wcslen(sync_ ? L"--shell-sync" : L"--shell-upload")) {
       return S_OK;
     }
     Launch(arguments);
@@ -167,11 +177,12 @@ class ExplorerCommand final : public IExplorerCommand {
   }
 
   LONG ref_ = 1;
+  bool sync_ = false;
 };
 
 class ClassFactory final : public IClassFactory {
  public:
-  ClassFactory() = default;
+  explicit ClassFactory(bool sync) : sync_(sync) {}
 
   IFACEMETHODIMP QueryInterface(REFIID riid, void** ppv) override {
     if (ppv == nullptr) {
@@ -204,7 +215,7 @@ class ClassFactory final : public IClassFactory {
     if (outer != nullptr) {
       return CLASS_E_NOAGGREGATION;
     }
-    auto* command = new (std::nothrow) ExplorerCommand();
+    auto* command = new (std::nothrow) ExplorerCommand(sync_);
     if (command == nullptr) {
       return E_OUTOFMEMORY;
     }
@@ -219,6 +230,7 @@ class ClassFactory final : public IClassFactory {
   ~ClassFactory() = default;
 
   LONG ref_ = 1;
+  bool sync_ = false;
 };
 
 }  // namespace
@@ -228,10 +240,15 @@ extern "C" HRESULT __stdcall DllGetClassObject(REFCLSID clsid, REFIID riid,
   if (ppv == nullptr) {
     return E_POINTER;
   }
-  if (!IsEqualCLSID(clsid, kClsidMenu)) {
+  bool sync = false;
+  if (IsEqualCLSID(clsid, kClsidUpload)) {
+    sync = false;
+  } else if (IsEqualCLSID(clsid, kClsidSync)) {
+    sync = true;
+  } else {
     return CLASS_E_CLASSNOTAVAILABLE;
   }
-  auto* factory = new (std::nothrow) ClassFactory();
+  auto* factory = new (std::nothrow) ClassFactory(sync);
   if (factory == nullptr) {
     return E_OUTOFMEMORY;
   }
