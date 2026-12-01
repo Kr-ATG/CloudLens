@@ -17,7 +17,8 @@ param(
     [string]$Version,
     [switch]$SkipAppBuild,
     [switch]$NoSign,
-    [switch]$Install
+    [switch]$Install,
+    [string]$Publisher
 )
 
 $ErrorActionPreference = 'Stop'
@@ -86,6 +87,10 @@ $manifestPath = Join-Path $root 'msix\AppxManifest.xml'
 $manifest = [IO.File]::ReadAllText($manifestPath, [Text.Encoding]::UTF8)
 $replacement = '${1}' + $Version + '.0${2}'
 $manifest = [regex]::Replace($manifest, '(<Identity[^>]*?Version=")[0-9.]+(")', $replacement)
+if ($Publisher) {
+    # SignPath Foundation 等 CA 证书要求 Identity Publisher 与证书 Subject 一致
+    $manifest = [regex]::Replace($manifest, '(<Identity[^>]*?Publisher=")[^"]*(")', '${1}' + $Publisher + '${2}')
+}
 [IO.File]::WriteAllText((Join-Path $stage 'AppxManifest.xml'), $manifest, $utf8Bom)
 
 Write-Step '编译新版右键菜单扩展（cloudlens-shell.dll）'

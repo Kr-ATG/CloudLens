@@ -1,0 +1,81 @@
+name: Build signed MSIX
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install LLVM (libclang for winfsp bindgen)
+        run: choco install llvm -y --no-progress
+
+      - name: Build app and engine
+        shell: pwsh
+        run: ./scripts/build.ps1 -SkipInstaller
+
+      - name: Build unsigned MSIX
+        shell: pwsh
+        run: >
+          ./scripts/build-msix.ps1 -SkipAppBuild -NoSign
+          -Publisher "${{ vars.SIGNPATH_PUBLISHER || 'CN=SignPath Foundation' }}"
+
+      - name: Locate MSIX
+        id: msix
+        shell: pwsh
+        run: |
+          $file = Get-ChildItem dist\CloudLens-*.msix | Select-Object -First 1
+          if (-not $file) { throw 'No MSIX produced' }
+          "path=$($file.FullName)" >> $env:GITHUB_OUTPUT
+          "name=$($file.Name)" >> $env:GITHUB_OUTPUT
+
+      - name: Upload unsigned MSIX
+        id: upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: CloudLens-unsigned-msix
+          path: ${{ steps.msix.outputs.path }}
+          archive: false
+
+      - name: Submit SignPath signing request
+        if: ${{ vars.SIGNPATH_ENABLED == 'true' }}
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIG_SLUG }}
+          github-artifact-id: ${{ steps.upload.outputs.artifact-id }}
+          wait-for-completion: true
+          skip-decompress: true
+          output-artifact-directory: dist/signed
+          parameters: |
+            msixFileName: "${{ steps.msix.outputs.name }}"
+
+      - name: Upload signed MSIX
+        if: ${{ vars.SIGNPATH_ENABLED == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: CloudLens-signed-msix
+          path: dist/signed/**

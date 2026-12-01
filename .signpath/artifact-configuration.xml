@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SignPath artifact configuration for the CloudLens MSIX package.
+  The file name is passed from the GitHub Actions workflow via the
+  `msixFileName` parameter (it changes with every release).
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="msixFileName" default-value="CloudLens-1.2.4.msix" />
+  </parameters>
+  <msix-file path="${msixFileName}">
+    <authenticode-sign />
+  </msix-file>
+</artifact-configuration>
