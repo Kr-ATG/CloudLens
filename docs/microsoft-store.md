@@ -123,7 +123,7 @@ Optional: install WinFsp to mount Google Drive as a local drive. The Store build
 
 ## 截图
 
-Store 要求 PNG、至少 1366×768（推荐 1920×1080）。`docs/` 里已有演示账号的截图，但尺寸是 1280×820；提交前用 1920×1080 重新截几张（概览、文件、文档、设置各一张），不要包含真实账号邮箱。
+Store 要求 **竖版** PNG：720×1080 或 1440×2160（横版 1920×1080 会被判「大小无效」），至少 1 张，建议 4 张。`store-assets/screenshots/portrait-*.png` 已按 1440×2160 生成（概览、文件、挂载、设置），截图使用内置演示账号，不含真实邮箱；重新生成脚本在 `_tmp/store-shots/make-portraits.ps1`。
 
 ## 常见审核问题
 
