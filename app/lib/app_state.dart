@@ -79,6 +79,8 @@ class AppState extends ChangeNotifier {
       loading = false;
       notifyListeners();
     }
+    // 启动时自动挂载放到后台，不阻塞首屏。
+    unawaited(autoMountIfNeeded());
   }
 
   void _startTimers() {
@@ -216,6 +218,7 @@ class AppState extends ChangeNotifier {
         if (status.state == 'success') {
           await refreshAccounts();
           await refreshQuota();
+          unawaited(autoMountIfNeeded());
         }
         notifyListeners();
         return;
@@ -225,9 +228,11 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> switchAccount(String id) async {
+    if (mount.running) await stopMount();
     await api.post('/api/accounts/$id/activate', {});
     await refreshAccounts();
     await refreshQuota();
+    unawaited(autoMountIfNeeded());
   }
 
   Future<void> removeAccount(String id) async {
@@ -257,6 +262,18 @@ class AppState extends ChangeNotifier {
           as Map<String, dynamic>,
     );
     notifyListeners();
+  }
+
+  /// 启动 / 登录 / 切换账号后自动挂载。失败只记录到状态里，不打断使用。
+  Future<void> autoMountIfNeeded() async {
+    if (mount.running || !settings.mount.autoMount) return;
+    if (!loggedIn || !winfspInstalled) return;
+    try {
+      await startMount(settings.mount.driveLetter);
+    } catch (e) {
+      mount = MountStatus(running: false, error: e.toString());
+      notifyListeners();
+    }
   }
 
   Future<void> stopMount() async {
@@ -418,6 +435,7 @@ class AppState extends ChangeNotifier {
     await api.post('/api/winfsp/install');
     await Future<void>.delayed(const Duration(seconds: 3));
     await refreshHealth();
+    unawaited(autoMountIfNeeded());
   }
 
   Future<void> refreshHealth() async {
@@ -506,11 +524,16 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
   }
 
-  /// 真正退出：先停掉引擎（托盘图标随之消失），再销毁窗口。
+  /// 真正退出：先请求引擎优雅关闭（删除托盘图标），再销毁窗口。
   Future<void> quitApp() async {
     try {
       await windowManager.setPreventClose(false);
     } catch (_) {}
+    try {
+      await api.post('/api/quit', {}, const Duration(seconds: 2));
+    } catch (_) {}
+    // 给托盘线程一点时间执行 NIM_DELETE，避免通知区域留下幽灵图标。
+    await Future<void>.delayed(const Duration(milliseconds: 600));
     await EngineManager.instance.shutdown();
     await windowManager.destroy();
   }

@@ -23,14 +23,18 @@ class ApiClient {
     return _decode(resp);
   }
 
-  Future<dynamic> post(String path, [Object? body]) async {
+  Future<dynamic> post(
+    String path, [
+    Object? body,
+    Duration? timeout,
+  ]) async {
     final resp = await http
         .post(
           _uri(path),
           headers: {'Content-Type': 'application/json'},
           body: jsonEncode(body ?? {}),
         )
-        .timeout(const Duration(seconds: 120));
+        .timeout(timeout ?? const Duration(seconds: 120));
     return _decode(resp);
   }
 
@@ -306,7 +310,7 @@ class AuthStatus {
 class MountSettings {
   MountSettings({
     this.driveLetter = 'X:',
-    this.autoMount = false,
+    this.autoMount = true,
     this.readOnly = true,
   });
   String driveLetter;

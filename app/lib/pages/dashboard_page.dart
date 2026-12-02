@@ -595,7 +595,9 @@ class DashboardPage extends StatelessWidget {
             child: Text(
               state.mount.running
                   ? '虚拟盘 ${state.mount.driveLetter} 正在运行，资源管理器现在显示的是 Google 账号的真实容量。'
-                  : '想让「此电脑」里显示 5 TB？到「挂载」页选择一个盘符即可，WinFsp 会把真实配额上报给 Windows。',
+                  : state.settings.mount.autoMount
+                      ? '已开启自动挂载：启动 CloudLens 时会自动挂载到 ${state.settings.mount.driveLetter}；若未成功，请到「挂载」页查看原因。'
+                      : '想让「此电脑」里显示 5 TB？到「挂载」页选择一个盘符即可，WinFsp 会把真实配额上报给 Windows。',
               style: TextStyle(
                 fontSize: 12.5,
                 color: Theme.of(context).colorScheme.onSurface

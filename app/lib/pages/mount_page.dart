@@ -186,6 +186,43 @@ class _MountPageState extends State<MountPage> {
                         .withOpacity(0.6),
                   ),
                 ),
+                if (!running) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    state.settings.mount.autoMount
+                        ? '已开启自动挂载：每次启动 CloudLens 都会自动挂载到 ${state.settings.mount.driveLetter}。'
+                        : '自动挂载未开启，可在「设置 → 通用」中开启。',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: state.settings.mount.autoMount
+                          ? kSuccess
+                          : Theme.of(context).colorScheme.onSurface.withOpacity(
+                              0.45,
+                            ),
+                    ),
+                  ),
+                ],
+                if (!running && state.mount.error != null) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 9,
+                    ),
+                    decoration: BoxDecoration(
+                      color: kDanger.withOpacity(0.08),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      '自动挂载失败：${state.mount.error}',
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        height: 1.45,
+                        color: kDanger,
+                      ),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 18),
                 if (!running)
                   Wrap(

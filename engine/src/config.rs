@@ -36,6 +36,8 @@ pub struct Settings {
     pub ui: UiSettings,
     pub sync: SyncSettings,
     pub proxy: String,
+    /// 配置结构版本。旧版本没有这个字段时按 0 处理，用来做一次性迁移。
+    pub schema_version: Option<u32>,
 }
 
 impl Default for Settings {
@@ -50,6 +52,7 @@ impl Default for Settings {
             ui: UiSettings::default(),
             sync: SyncSettings::default(),
             proxy: String::new(),
+            schema_version: None,
         }
     }
 }
@@ -66,11 +69,14 @@ impl Default for MountSettings {
     fn default() -> Self {
         Self {
             drive_letter: "X:".into(),
-            auto_mount: false,
+            auto_mount: true,
             read_only: true,
         }
     }
 }
+
+/// 当前配置结构版本。
+pub const SETTINGS_SCHEMA_VERSION: u32 = 2;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -193,10 +199,19 @@ pub fn log_path() -> PathBuf {
 
 pub fn load_settings() -> Settings {
     let path = settings_path();
-    match fs::read_to_string(&path) {
+    let mut settings = match fs::read_to_string(&path) {
         Ok(text) => serde_json::from_str(&text).unwrap_or_default(),
         Err(_) => Settings::default(),
+    };
+
+    // v1 → v2：旧版本从来没有提供过「自动挂载」开关，配置里的 false 只是
+    // 默认值而不是用户选择。升级后统一开启，之后用户再手动关掉就会保留。
+    if settings.schema_version.unwrap_or(0) < SETTINGS_SCHEMA_VERSION {
+        settings.mount.auto_mount = true;
+        settings.schema_version = Some(SETTINGS_SCHEMA_VERSION);
+        let _ = save_settings(&settings);
     }
+    settings
 }
 
 pub fn save_settings(settings: &Settings) -> Result<()> {

@@ -91,6 +91,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/shell/pending", get(shell_pending))
         .route("/api/shell/ack", post(shell_ack))
         .route("/api/tray/poll", get(tray_poll))
+        .route("/api/quit", post(quit_app))
         .route("/api/winfsp/install", post(winfsp_install))
         .route("/api/google/create", post(google_create))
         .route("/api/google/convert", post(google_convert))
@@ -99,9 +100,7 @@ pub fn router(state: AppState) -> Router {
 }
 
 async fn health(State(state): State<AppState>) -> ApiResult<serde_json::Value> {
-    let winfsp = std::path::Path::new(r"C:\Program Files (x86)\WinFsp\bin\winfsp-x64.dll")
-        .exists()
-        || std::path::Path::new(r"C:\Program Files\WinFsp\bin\winfsp-x64.dll").exists();
+    let winfsp = crate::mount::winfsp_installed();
     let settings = state.settings();
     Ok(Json(json!({
         "ok": true,
@@ -590,6 +589,12 @@ async fn shell_ack(
 /// 托盘菜单里需要 Flutter 执行的动作（传输中心 / 退出）。
 async fn tray_poll(State(_state): State<AppState>) -> ApiResult<serde_json::Value> {
     Ok(Json(json!({ "actions": crate::tray::take_actions() })))
+}
+
+/// 优雅退出：先让托盘线程删除图标，再结束进程。
+async fn quit_app(State(_state): State<AppState>) -> ApiResult<serde_json::Value> {
+    crate::tray::quit();
+    Ok(Json(json!({ "ok": true })))
 }
 
 /// 以管理员身份静默安装安装目录里的 WinFsp MSI。

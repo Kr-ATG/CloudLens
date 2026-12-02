@@ -45,6 +45,11 @@ class _WindowCloseListener extends WindowListener {
       await windowManager.hide();
       return;
     }
+    final state = AppState.instance;
+    if (state != null) {
+      await state.quitApp();
+      return;
+    }
     await windowManager.setPreventClose(false);
     await EngineManager.instance.shutdown();
     await windowManager.destroy();

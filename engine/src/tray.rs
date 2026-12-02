@@ -6,11 +6,13 @@
 
 use crate::state::AppState;
 use parking_lot::Mutex;
+use std::sync::atomic::{AtomicIsize, Ordering};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 const WM_TRAY: u32 = 0x8000 + 1;
 const WM_DESTROY: u32 = 0x0002;
+const WM_CLOSE: u32 = 0x0010;
 const WM_LBUTTONUP: u32 = 0x0202;
 const WM_LBUTTONDBLCLK: u32 = 0x0203;
 const WM_RBUTTONUP: u32 = 0x0205;
@@ -24,6 +26,9 @@ const GMEM_MOVEABLE: u32 = 0x0002;
 const CF_UNICODETEXT: u32 = 13;
 
 static ACTIONS: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
+
+/// 托盘窗口句柄。退出时先给它发 WM_CLOSE，让线程执行 NIM_DELETE 删除图标。
+static TRAY_HWND: AtomicIsize = AtomicIsize::new(0);
 
 fn action_queue() -> &'static Mutex<Vec<String>> {
     ACTIONS.get_or_init(|| Mutex::new(Vec::new()))
@@ -70,6 +75,15 @@ pub(crate) fn perform_action(action: &str) {
         // 打开 Google Drive 网页版。
         "drive" => {
             let _ = crate::shell::open_external_url("https://drive.google.com/drive/my-drive");
+        }
+        // 退出：先交给 Flutter 处理（销毁窗口）；若 Flutter 无响应，4 秒后
+        // 引擎自行清理托盘图标并退出，避免留下幽灵图标。
+        "quit" => {
+            push_action("quit");
+            std::thread::spawn(|| {
+                std::thread::sleep(Duration::from_secs(4));
+                quit();
+            });
         }
         // 复制 CloudLens 自己的下载 / 分享链接。
         "share_app" => {
@@ -150,9 +164,10 @@ pub fn start(state: AppState) {
                 tracing::warn!("failed to create tray window");
                 return;
             }
+            TRAY_HWND.store(hwnd, Ordering::SeqCst);
 
             let icon = load_icon();
-            let mut nid = NotifyIconDataW::new(hwnd, icon);
+            let nid = NotifyIconDataW::new(hwnd, icon);
             let added = Shell_NotifyIconW(NIM_ADD, &nid);
             tracing::info!("tray icon registered: {added}");
 
@@ -168,7 +183,25 @@ pub fn start(state: AppState) {
             if icon != 0 {
                 DestroyIcon(icon);
             }
+            TRAY_HWND.store(0, Ordering::SeqCst);
+            // 托盘线程是引擎的 UI 线程；清理完图标后整个进程退出。
+            std::process::exit(0);
         });
+}
+
+/// 请求退出引擎：先走正常窗口销毁流程（删除托盘图标），超时再强制结束。
+pub fn quit() {
+    std::thread::spawn(|| {
+        std::thread::sleep(Duration::from_millis(120));
+        let hwnd = TRAY_HWND.load(Ordering::SeqCst);
+        if hwnd != 0 {
+            unsafe {
+                let _ = PostMessageW(hwnd, WM_CLOSE, 0, 0);
+            }
+            std::thread::sleep(Duration::from_millis(1200));
+        }
+        std::process::exit(0);
+    });
 }
 
 /// 主窗口消失（崩溃 / 被强杀）后，托盘线程负责把引擎也收掉，避免残留进程。
@@ -385,6 +418,7 @@ unsafe extern "system" {
     fn ShowWindow(hwnd: isize, cmd: i32) -> i32;
     fn IsWindowVisible(hwnd: isize) -> i32;
     fn SetForegroundWindow(hwnd: isize) -> i32;
+    fn PostMessageW(hwnd: isize, msg: u32, wp: usize, lp: isize) -> i32;
     fn GetModuleHandleW(name: *const u16) -> isize;
     fn LoadCursorW(instance: isize, name: *const u16) -> isize;
     fn LoadIconW(instance: isize, name: *const u16) -> isize;

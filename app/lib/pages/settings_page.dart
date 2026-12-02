@@ -21,6 +21,7 @@ class _SettingsPageState extends State<SettingsPage> {
   late String _theme;
   late int _refresh;
   late String _driveLetter;
+  late bool _autoMount;
   late bool _syncEnabled;
   late String _syncDir;
   late int _syncInterval;
@@ -39,6 +40,7 @@ class _SettingsPageState extends State<SettingsPage> {
     _theme = s.ui.theme;
     _refresh = s.refreshIntervalSecs;
     _driveLetter = s.mount.driveLetter;
+    _autoMount = s.mount.autoMount;
     _syncEnabled = s.sync.enabled;
     _syncDir = s.sync.localDir;
     _syncInterval = s.sync.intervalSecs;
@@ -79,6 +81,7 @@ class _SettingsPageState extends State<SettingsPage> {
       state.settings.ui.theme = _theme;
       state.settings.refreshIntervalSecs = _refresh;
       state.settings.mount.driveLetter = _driveLetter;
+      state.settings.mount.autoMount = _autoMount;
       state.settings.sync.enabled = _syncEnabled;
       state.settings.sync.localDir = _syncDir;
       state.settings.sync.remoteFolder = _syncRemote.text.trim().isEmpty ? 'CloudLens 同步' : _syncRemote.text.trim();
@@ -315,7 +318,7 @@ class _SettingsPageState extends State<SettingsPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SectionHeader(title: '通用', subtitle: '外观、刷新频率与默认挂载盘符'),
+          const SectionHeader(title: '通用', subtitle: '外观、刷新频率与虚拟盘自动挂载'),
           const SizedBox(height: 20),
           _label(context, '主题'),
           DropdownButtonFormField<String>(
@@ -351,6 +354,14 @@ class _SettingsPageState extends State<SettingsPage> {
           const SizedBox(height: 14),
           Text('提示：请避开 Google Drive 官方客户端占用的 G: 盘符。',
               style: TextStyle(fontSize: 11.5, color: Theme.of(context).colorScheme.onSurface.withOpacity(0.45))),
+          const SizedBox(height: 16),
+          _switchRow(
+            context,
+            '自动挂载虚拟盘',
+            '启动 CloudLens 时自动挂载到上面的盘符，无需再手动点「挂载」',
+            _autoMount,
+            (value) => setState(() => _autoMount = value),
+          ),
           const SizedBox(height: 16),
           Divider(height: 1, color: Theme.of(context).colorScheme.outline.withOpacity(0.5)),
           const SizedBox(height: 8),

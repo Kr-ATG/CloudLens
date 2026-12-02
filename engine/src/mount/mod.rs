@@ -6,9 +6,16 @@ use crate::google::{DriveClient, QuotaInfo};
 use anyhow::{anyhow, bail, Result};
 use parking_lot::Mutex;
 use serde::Serialize;
+use std::path::Path;
 use std::sync::mpsc;
 use std::thread::JoinHandle;
 use std::time::Duration;
+
+/// WinFsp 是否已安装（按官方安装目录里的 x64 DLL 判断）。
+pub fn winfsp_installed() -> bool {
+    Path::new(r"C:\Program Files (x86)\WinFsp\bin\winfsp-x64.dll").exists()
+        || Path::new(r"C:\Program Files\WinFsp\bin\winfsp-x64.dll").exists()
+}
 
 #[derive(Debug, Clone, Serialize, Default)]
 pub struct MountStatus {
@@ -119,12 +126,21 @@ impl MountManager {
             }
             Ok(Err(e)) => {
                 let _ = handle.join();
+                guard.status = MountStatus {
+                    error: Some(e.clone()),
+                    ..MountStatus::default()
+                };
                 bail!(e)
             }
             Err(_) => {
                 let _ = stop_tx.send(());
                 let _ = handle.join();
-                bail!("启动虚拟盘超时，请检查 WinFsp 是否安装正确")
+                let message = "启动虚拟盘超时，请检查 WinFsp 是否安装正确";
+                guard.status = MountStatus {
+                    error: Some(message.to_string()),
+                    ..MountStatus::default()
+                };
+                bail!(message)
             }
         }
     }
