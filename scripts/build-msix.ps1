@@ -152,6 +152,8 @@ if (Test-Path `$cer) {
     Import-Certificate -FilePath `$cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
 }
 Add-AppxPackage -Path `$msix
+# 清理旧便携版写入的开机启动项，避免和 MSIX StartupTask 同时拉起两份应用
+Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'CloudLens' -ErrorAction SilentlyContinue
 Write-Host 'CloudLens 已安装。右键文件使用「上传到 CloudLens 云盘」；「设置为自动同步」在「显示更多选项」/ 托盘菜单 / 设置里。' -ForegroundColor Green
 "@
 [IO.File]::WriteAllText((Join-Path $root 'dist\install-msix.ps1'), $installScript, $utf8Bom)

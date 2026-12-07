@@ -35,6 +35,9 @@ fn main() -> Result<()> {
         .with_env_filter(filter)
         .init();
 
+    // MSIX 版自愈：清掉旧版写进 HKCU Run 的启动项，避免和 StartupTask 重复拉起。
+    startup::cleanup_legacy();
+
     let args: Vec<String> = std::env::args().collect();
     let mut desired_port: u16 = 47653;
     if let Some(idx) = args.iter().position(|a| a == "--port") {

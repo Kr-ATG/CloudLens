@@ -60,10 +60,47 @@ pub fn status() -> StartupStatus {
     })
 }
 
+/// MSIX 版启动时调用：清掉旧便携版/开发版留下的 HKCU Run 项。
+///
+/// 旧版没有包身份，只能把自启动写进注册表；装成 MSIX 后如果这个值没被清掉，
+/// 开机时 StartupTask 和注册表会各拉起一份 CloudLens（表现为两个窗口）。
+pub fn cleanup_legacy() {
+    if !packaged() {
+        return;
+    }
+    cleanup_registry_entries();
+}
+
+/// 清理旧版注册表启动项，返回是否真的删掉了内容。
+fn cleanup_registry_entries() -> bool {
+    let mut removed = false;
+    match remove_registry_value() {
+        Ok(true) => removed = true,
+        Ok(false) => {}
+        Err(err) => tracing::warn!("清理旧版开机启动注册表项失败：{err:#}"),
+    }
+    // MSIX 打包进程对 HKCU 的写入会被注册表虚拟化：进程内 API 报告删除成功，
+    // 真实的 HKCU\...\Run 值却还在。用 reg.exe 子进程再删一次真实位置。
+    match remove_registry_value_with_reg_exe() {
+        Ok(true) => removed = true,
+        Ok(false) => {}
+        Err(err) => tracing::warn!("用 reg.exe 清理旧版开机启动注册表项失败：{err:#}"),
+    }
+    if removed {
+        tracing::info!("已清理旧版开机启动注册表项（HKCU Run\\{RUN_VALUE}）");
+    }
+    removed
+}
+
 pub fn set(enabled: bool) -> Result<StartupStatus> {
     if packaged() {
         match set_task(enabled) {
-            Ok(status) => return Ok(status),
+            Ok(status) => {
+                // MSIX 版只走 StartupTask。无论开启还是关闭，都同步清掉旧的注册表入口，
+                // 否则会出现「设置里已关闭但仍然开机启动」或「两个实例」的问题。
+                cleanup_registry_entries();
+                return Ok(status);
+            }
             Err(err) => {
                 // 清单没有声明 startupTask（或系统太旧）时退回注册表，至少开发版可用。
                 tracing::warn!("StartupTask 设置失败，退回注册表：{err:#}");
@@ -101,10 +138,51 @@ fn set_registry(enabled: bool) -> Result<StartupStatus> {
             .context("写入开机启动注册表失败")?;
         key.set_value(RUN_VALUE, &command)
             .context("写入开机启动注册表失败")?;
-    } else if let Ok(key) = hkcu.open_subkey_with_flags(RUN_KEY, winreg::enums::KEY_SET_VALUE) {
-        let _ = key.delete_value(RUN_VALUE);
+    } else {
+        remove_registry_value()?;
     }
     registry_status()
+}
+
+/// 删除旧版（便携版 / 开发版）写入的 `HKCU\...\Run\CloudLens`。返回是否真的删掉了值。
+fn remove_registry_value() -> Result<bool> {
+    let hkcu = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
+    let key = match hkcu.open_subkey_with_flags(RUN_KEY, winreg::enums::KEY_SET_VALUE) {
+        Ok(key) => key,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(err) => return Err(err).context("打开开机启动注册表失败"),
+    };
+    match key.delete_value(RUN_VALUE) {
+        Ok(()) => Ok(true),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(err) => Err(err).context("删除旧版开机启动注册表项失败"),
+    }
+}
+
+/// 走系统 reg.exe 删除真实的 HKCU Run 值。打包进程内直接调 Win32 API 会被
+/// MSIX 的注册表虚拟化截走，子进程不受影响。
+#[cfg(windows)]
+fn remove_registry_value_with_reg_exe() -> Result<bool> {
+    use std::os::windows::process::CommandExt;
+    use std::process::Command;
+
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let system_root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
+    let reg_exe = std::path::Path::new(&system_root)
+        .join("System32")
+        .join("reg.exe");
+    let key_path = format!("HKCU\\{RUN_KEY}");
+    let output = Command::new(reg_exe)
+        .args(["delete", key_path.as_str(), "/v", RUN_VALUE, "/f"])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .context("启动 reg.exe 失败")?;
+    Ok(output.status.success())
+}
+
+#[cfg(not(windows))]
+fn remove_registry_value_with_reg_exe() -> Result<bool> {
+    Ok(false)
 }
 
 #[cfg(windows)]
