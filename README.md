@@ -10,7 +10,7 @@ CloudLens 是一个 **Flutter + Rust** 的 Windows 桌面应用：Rust 引擎直
 
 | 方式 | 文件 | 说明 |
 | --- | --- | --- |
-| **MSIX** | `CloudLens-1.2.8.msix` + `CloudLens-1.2.8.cer` | 运行 `install-msix.ps1`（管理员，自动导入证书并安装）。直接双击 `.msix` 会弹出 Windows 自带的英文 App Installer 对话框（系统 UI，包本身改不了语言） |
+| **MSIX** | `CloudLens-1.2.9.msix` + `CloudLens-1.2.9.cer` | 运行 `install-msix.ps1`（管理员，自动导入证书并安装）。直接双击 `.msix` 会弹出 Windows 自带的英文 App Installer 对话框（系统 UI，包本身改不了语言） |
 
 到 [Releases](https://github.com/Kr-ATG/CloudLens/releases/latest) 下载最新版本。系统要求：Windows 10/11 x64（新版右键菜单需要 Windows 11 22H2+）。
 
@@ -40,7 +40,7 @@ CloudLens 自己实现 `GetVolumeInfo`，把 Google Drive API 返回的 `storage
 - **传输中心**：上传/下载队列、实时进度、速度、失败原因；上传使用 Google 可续传接口。
 - **多账号**：保存多个 Google 账号，随时切换。
 - **安全存储**：OAuth 令牌存入 Windows 凭据管理器（Credential Manager），不落明文。
-- **开机自动启动（新）**：设置页「通用」里一键开关，登录 Windows 后自动启动 CloudLens；MSIX 版通过系统 StartupTask 注册，可在「任务管理器 → 启动」里随时关闭。
+- **开机自动启动（新）**：设置页「通用」里一键开关，登录 Windows 后在**后台启动并常驻托盘，默认不弹出主界面**；点托盘图标或菜单即可打开主界面。MSIX 版通过系统 StartupTask 注册，可在「任务管理器 → 启动」里随时关闭。
 - **演示模式**：内置 `demo@cloudlens.local` 账号，无需 Google 登录即可体验 5 TB 仪表盘、文件列表和虚拟盘。
 
 ## 界面
@@ -112,7 +112,7 @@ powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 - `dist\CloudLens\`：可直接运行的便携目录（`cloudlens.exe` + `cloudlens-engine.exe` + `winfsp-x64.dll` + 离线 WinFsp 安装包）
 - `dist\CloudLens-portable.zip`：便携压缩包
 - `dist\CloudLens-Setup-1.2.4.exe`：单文件安装程序（外壳由 Rust 编译，内嵌 Inno 静默安装包；需要 Inno Setup 6 + Rust）
-- `dist\CloudLens-1.2.8.msix`：MSIX 安装包（自签名，配套 `.cer` 与 `install-msix.ps1`）
+- `dist\CloudLens-1.2.9.msix`：MSIX 安装包（自签名，配套 `.cer` 与 `install-msix.ps1`）
 
 安装程序分两层：`scripts/installer.iss` 负责真正的文件复制、快捷方式、卸载项与 WinFsp 安装，`installer/`（Rust）只负责那个无边框的极简界面，运行时把内层包解到临时目录并用 `/VERYSILENT` 调用。
 

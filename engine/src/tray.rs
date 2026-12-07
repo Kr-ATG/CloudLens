@@ -94,6 +94,12 @@ pub(crate) fn perform_action(action: &str) {
                 "粘贴到聊天窗口即可分享",
             );
         }
+        // 主界面可能被隐藏在托盘（开机自启默认就是隐藏启动），先把它显示
+        // 出来，再让 Flutter 轮询切到对应页面。
+        "files" | "transfers" | "settings" => {
+            show_app();
+            push_action(action);
+        }
         other => push_action(other),
     }
 }

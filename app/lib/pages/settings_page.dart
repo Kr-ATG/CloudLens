@@ -368,7 +368,7 @@ class _SettingsPageState extends State<SettingsPage> {
           _switchRow(
             context,
             '开机自动启动',
-            '登录 Windows 后自动打开 CloudLens，可在「任务管理器 → 启动」里随时关闭',
+            '登录 Windows 后在后台启动并常驻托盘（默认不显示主界面），可在「任务管理器 → 启动」里随时关闭',
             startupOn,
             _startupBusy ? (value) {} : (value) => _toggleStartup(value),
           ),
@@ -658,7 +658,7 @@ class _SettingsPageState extends State<SettingsPage> {
         children: [
           const SectionHeader(title: '关于 CloudLens'),
           const SizedBox(height: 16),
-          _row(context, '版本', '1.2.8'),
+          _row(context, '版本', '1.2.9'),
           _row(context, 'Rust 引擎', '本地 127.0.0.1'),
           _row(context, 'WinFsp', state.winfspInstalled ? '已安装' : '未安装'),
           _row(context, '当前账号', state.currentAccount?.email ?? '未登录'),

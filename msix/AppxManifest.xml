@@ -3,11 +3,12 @@
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
   xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+  xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
   xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
   xmlns:desktop5="http://schemas.microsoft.com/appx/manifest/desktop/windows10/5"
   xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
-  IgnorableNamespaces="uap uap5 rescap desktop4 desktop5 com">
+  IgnorableNamespaces="uap uap5 uap10 rescap desktop4 desktop5 com">
 
   <Identity
     Name="KrATG.CloudLens"
@@ -46,8 +47,9 @@
       </uap:VisualElements>
 
       <Extensions>
-        <!-- 开机自启动：默认关闭，用户在设置页打开后由 StartupTask API 启用，可在任务管理器里关闭 -->
-        <uap5:Extension Category="windows.startupTask" Executable="cloudlens.exe" EntryPoint="Windows.FullTrustApplication">
+        <!-- 开机自启动：默认关闭，用户在设置页打开后由 StartupTask API 启用，可在任务管理器里关闭。
+             启动时传入 autostart 参数：只创建托盘后台实例，不显示主界面。 -->
+        <uap5:Extension Category="windows.startupTask" Executable="cloudlens.exe" EntryPoint="Windows.FullTrustApplication" uap10:Parameters="--autostart">
           <uap5:StartupTask TaskId="CloudLensStartup" Enabled="false" DisplayName="CloudLens 云镜" />
         </uap5:Extension>
 

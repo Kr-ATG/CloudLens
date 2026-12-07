@@ -11,7 +11,10 @@ import 'pages/onboarding_page.dart';
 import 'theme.dart';
 import 'widgets/window_frame.dart';
 
-Future<void> main() async {
+Future<void> main(List<String> args) async {
+  // 开机自启：只常驻托盘，不弹主界面。由 MSIX StartupTask 的
+  // uap10:Parameters 或便携版 HKCU Run 的 --autostart 传入。
+  final autostart = args.contains('--autostart');
   WidgetsFlutterBinding.ensureInitialized();
   await windowManager.ensureInitialized();
   const windowOptions = WindowOptions(
@@ -21,8 +24,10 @@ Future<void> main() async {
     titleBarStyle: TitleBarStyle.hidden,
   );
   await windowManager.waitUntilReadyToShow(windowOptions, () async {
-    await windowManager.show();
-    await windowManager.focus();
+    if (!autostart) {
+      await windowManager.show();
+      await windowManager.focus();
+    }
   });
   // 关闭按钮默认隐藏到托盘，真正退出走托盘菜单。
   await windowManager.setPreventClose(true);
@@ -32,6 +37,12 @@ Future<void> main() async {
     await EngineManager.instance.ensureStarted();
   } catch (e) {
     error = e.toString();
+    // 后台自启时如果引擎起不来，必须把窗口显示出来，否则用户完全不知道
+    // CloudLens 已经启动失败。
+    if (autostart) {
+      await windowManager.show();
+      await windowManager.focus();
+    }
   }
   runApp(CloudLensApp(startupError: error));
 }
