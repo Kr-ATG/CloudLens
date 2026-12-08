@@ -528,9 +528,12 @@ fn paint(hwnd: isize) {
     }
 }
 
+const APP_WINDOW_CLASS: &str = "FLUTTER_RUNNER_WIN32_WINDOW";
+const APP_WINDOW_TITLE: &str = "CloudLens 云镜";
+
 fn focus_app() {
     unsafe {
-        let hwnd = find_window_by_class("FLUTTER_RUNNER_WIN32_WINDOW");
+        let hwnd = find_app_window();
         if hwnd != 0 {
             ShowWindow(hwnd, 9);
             SetForegroundWindow(hwnd);
@@ -538,13 +541,25 @@ fn focus_app() {
     }
 }
 
-/// 当前桌面按窗口类名找窗口（`FindWindowW` 在某些会话里不可靠，这里用 EnumWindows）。
-pub(crate) fn find_window_by_class(class_name: &str) -> isize {
+/// 找 CloudLens 自己的主窗口。
+///
+/// 不能只按窗口类名找：所有 Flutter Windows 应用的顶层窗口类都是
+/// `FLUTTER_RUNNER_WIN32_WINDOW`。机器上同时运行 FlClash 等其他 Flutter
+/// 应用时，EnumWindows 可能先枚举到别人的窗口，点托盘图标就会把别的
+/// 应用显示出来，而不是 CloudLens。这里额外用窗口标题锁定本应用。
+pub(crate) fn find_app_window() -> isize {
+    find_window_by_class_and_title(APP_WINDOW_CLASS, APP_WINDOW_TITLE)
+}
+
+fn find_window_by_class_and_title(class_name: &str, title: &str) -> isize {
     unsafe {
-        let mut wanted = wide(class_name);
-        wanted.pop(); // 去掉结尾的 0，方便比较
+        let mut wanted_class = wide(class_name);
+        wanted_class.pop(); // 去掉结尾的 0，方便比较
+        let mut wanted_title = wide(title);
+        wanted_title.pop();
         let mut context = FindContext {
-            class: wanted,
+            class: wanted_class,
+            title: wanted_title,
             found: 0,
         };
         EnumWindows(
@@ -557,6 +572,7 @@ pub(crate) fn find_window_by_class(class_name: &str) -> isize {
 
 struct FindContext {
     class: Vec<u16>,
+    title: Vec<u16>,
     found: isize,
 }
 
@@ -568,8 +584,15 @@ unsafe extern "system" fn find_callback(hwnd: isize, lparam: isize) -> i32 {
         if length > 0 {
             let name = &buffer[..length as usize];
             if name == context.class.as_slice() {
-                context.found = hwnd;
-                return 0;
+                let mut title_buffer = [0u16; 256];
+                let title_length =
+                    GetWindowTextW(hwnd, title_buffer.as_mut_ptr(), title_buffer.len() as i32);
+                if title_length > 0
+                    && &title_buffer[..title_length as usize] == context.title.as_slice()
+                {
+                    context.found = hwnd;
+                    return 0;
+                }
             }
         }
         1
@@ -709,6 +732,7 @@ unsafe extern "system" {
     fn SystemParametersInfoW(action: u32, param: u32, pv: *mut std::ffi::c_void, win_ini: u32) -> i32;
     fn EnumWindows(callback: Option<unsafe extern "system" fn(isize, isize) -> i32>, lparam: isize) -> i32;
     fn GetClassNameW(hwnd: isize, buffer: *mut u16, max: i32) -> i32;
+    fn GetWindowTextW(hwnd: isize, buffer: *mut u16, max: i32) -> i32;
     fn SetForegroundWindow(hwnd: isize) -> i32;
     fn GetModuleHandleW(name: *const u16) -> isize;
     fn GetClientRect(hwnd: isize, rect: *mut Rect) -> i32;

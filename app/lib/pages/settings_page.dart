@@ -658,7 +658,7 @@ class _SettingsPageState extends State<SettingsPage> {
         children: [
           const SectionHeader(title: '关于 CloudLens'),
           const SizedBox(height: 16),
-          _row(context, '版本', '1.2.9'),
+          _row(context, '版本', '1.2.10'),
           _row(context, 'Rust 引擎', '本地 127.0.0.1'),
           _row(context, 'WinFsp', state.winfspInstalled ? '已安装' : '未安装'),
           _row(context, '当前账号', state.currentAccount?.email ?? '未登录'),

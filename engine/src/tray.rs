@@ -254,7 +254,7 @@ unsafe extern "system" fn wnd_proc(hwnd: isize, msg: u32, wp: usize, lp: isize) 
 }
 
 fn find_app_window() -> isize {
-    crate::notify::find_window_by_class("FLUTTER_RUNNER_WIN32_WINDOW")
+    crate::notify::find_app_window()
 }
 
 fn show_app() {
